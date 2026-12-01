@@ -137,6 +137,30 @@ MEROKHATA_RELEASE_KEY_PASSWORD=...
 
 Back the keystore and these values up somewhere safe: every Play Store upload must be signed with the same key. If the properties are missing, release builds fall back to the debug keystore.
 
+Release APKs are signed with all three schemes (v1 JAR, v2, v3) from the one release key, carry all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) and are 16 KB page aligned, so the same file installs on any phone running Android 7.0 or newer.
+
+### Installing the release APK on a phone
+
+The signature is verified with `apksigner`, so an install failure on a specific phone is always one of these:
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| "App not installed" / `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A build signed with another key is already installed (the debug APK is debug-signed) | Uninstall `com.balibabu.merokhata` on that phone, then install again |
+| "App not installed" / `INSTALL_FAILED_OLDER_SDK` | Phone runs Android below 7.0 | Not supported; `minSdk` is 24 |
+| "Blocked by Play Protect" / "Unknown app" | Play Protect warns about self-signed apps | Open the warning, choose "Install anyway"; on Xiaomi/Oppo/vivo also allow "Install unknown apps" for the file manager you used |
+| "There was a problem parsing the package" | The file was truncated in transit (chat apps, email) | Copy the file over USB or re-download; compare the SHA-256 with `sha256sum app-release.apk` |
+| `INSTALL_FAILED_INSUFFICIENT_STORAGE` | Less free space than the ~92 MB APK plus extraction | Free up space |
+
+`adb install -r app-release.apk` prints the exact `INSTALL_FAILED_*` reason, which is the fastest way to tell which case applies.
+
+## Edge-to-edge and system bars
+
+`targetSdk` is 36, so Android 15+ forces the app to draw behind a transparent status bar and navigation bar and stops resizing the window for the keyboard. `MainActivity` opts in on every Android version (`setEdgeToEdgeFeatureFlagOn()`) so the app behaves the same everywhere. The rules for all UI code:
+
+- Screens use `Screen` (or `useSafeAreaInsets()` directly): top padding `insets.top`, bottom padding `insets.bottom`.
+- The tab bar and toast are positioned `insets.bottom` above the screen edge.
+- Every bottom sheet goes through `Sheet`/`ConfirmSheet`, which set `topInset` to the status-bar height and pad content by `useSheetBottomPadding()` (`insets.bottom`, dropped while the keyboard is shown). From Android 15 the window no longer resizes for the keyboard, so gorhom runs in `adjustPan` + `interactive` mode there and lifts the sheet itself from React Native's keyboard events; below Android 15 the manifest's `adjustResize` still resizes the window, so gorhom stays in `adjustResize` mode and lets the window do it (lifting it too would raise the sheet twice).
+
 ## Data model
 
 ```

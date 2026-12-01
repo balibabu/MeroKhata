@@ -8,9 +8,11 @@ import {
   useBottomSheetModal,
 } from '@gorhom/bottom-sheet';
 import { Pressable, View, type StyleProp, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { AppText } from './AppText';
 import { useSheetRegistry } from './SheetRegistry';
+import { SHEET_KEYBOARD_INPUT_MODE, useSheetBottomPadding } from './sheetInsets';
 
 export { BottomSheetModalProvider, BottomSheetTextInput };
 
@@ -42,13 +44,15 @@ export function Sheet({
   const ref = useRef<BottomSheetModal>(null);
   const { dismiss } = useBottomSheetModal();
   const { register } = useSheetRegistry();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = useSheetBottomPadding();
   const theme = useTheme();
 
   useEffect(() => register(name, ref), [name, register]);
 
   const contentStyle: StyleProp<ViewStyle> = {
     paddingHorizontal: theme.space.screen,
-    paddingBottom: 28,
+    paddingBottom: bottomPadding,
     gap: 14,
   };
 
@@ -60,9 +64,10 @@ export function Sheet({
       snapPoints={snapPoints}
       enableDynamicSizing={!snapPoints}
       enablePanDownToClose
-      keyboardBehavior="extend"
+      topInset={insets.top}
+      keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
+      android_keyboardInputMode={SHEET_KEYBOARD_INPUT_MODE}
       handleComponent={null}
       backgroundStyle={{
         backgroundColor: theme.colors.bg,

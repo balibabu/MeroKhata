@@ -8,10 +8,12 @@ import {
 } from 'react';
 import { BottomSheetModal } from '@gorhom/bottom-sheet';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { Button } from './Button';
 import { Input } from './Input';
 import { AppText } from './AppText';
+import { SHEET_KEYBOARD_INPUT_MODE, useSheetBottomPadding } from './sheetInsets';
 
 export interface ConfirmOptions {
   title: string;
@@ -81,6 +83,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   );
 
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = useSheetBottomPadding();
 
   return (
     <ConfirmContext.Provider value={{ confirm, promptSecret }}>
@@ -90,9 +94,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         name="confirm"
         enableDynamicSizing
         enablePanDownToClose
-        keyboardBehavior="extend"
+        topInset={insets.top}
+        keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        android_keyboardInputMode="adjustResize"
+        android_keyboardInputMode={SHEET_KEYBOARD_INPUT_MODE}
         handleComponent={null}
         backgroundStyle={{
           backgroundColor: theme.colors.bg,
@@ -105,7 +110,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           }
         }}
       >
-        <View style={{ paddingHorizontal: theme.space.screen, paddingTop: 26, paddingBottom: 28, gap: 14 }}>
+        <View
+          style={{
+            paddingHorizontal: theme.space.screen,
+            paddingTop: 26,
+            paddingBottom: bottomPadding,
+            gap: 14,
+          }}
+        >
           <AppText variant="h2">{pending?.options.title}</AppText>
           {pending?.options.message ? (
             <AppText variant="body" color={theme.colors.muted}>

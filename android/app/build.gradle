@@ -97,6 +97,9 @@ android {
         }
         release {
             if (releaseStoreFile) {
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
                 storeFile file(releaseStoreFile)
                 storePassword project.property("MEROKHATA_RELEASE_STORE_PASSWORD")
                 keyAlias project.property("MEROKHATA_RELEASE_KEY_ALIAS")
