@@ -1,0 +1,23 @@
+import { CreateWorkspaceSheet } from '@/features/workspace/CreateWorkspaceSheet';
+import { MembersSheet } from '@/features/workspace/MembersSheet';
+import { WorkspaceMenuSheet } from '@/features/workspace/WorkspaceMenuSheet';
+import { DatePickerSheet } from '@/features/entries/DatePickerSheet';
+import { EntryActionsSheet } from '@/features/entries/EntryActionsSheet';
+import { EntrySheet } from '@/features/entries/EntrySheet';
+import { EditProfileSheet } from '@/features/settings/EditProfileSheet';
+import { SetPinSheet } from '@/features/lock/SetPinSheet';
+
+export function AppSheets() {
+  return (
+    <>
+      <EntrySheet />
+      <EntryActionsSheet />
+      <DatePickerSheet />
+      <CreateWorkspaceSheet />
+      <WorkspaceMenuSheet />
+      <MembersSheet />
+      <EditProfileSheet />
+      <SetPinSheet />
+    </>
+  );
+}

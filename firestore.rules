@@ -1,0 +1,97 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isMember(ws) {
+      return isSignedIn() && request.auth.uid in ws.data.memberUids;
+    }
+
+    function isInvited(ws) {
+      return isSignedIn() && request.auth.token.email in ws.data.invitedEmails;
+    }
+
+    function workspace(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data;
+    }
+
+    function membershipChangeIsAllowed(before, after) {
+      let added = after.memberUids.filter(uid => !(uid in before.memberUids));
+      let removed = before.memberUids.filter(uid => !(uid in after.memberUids));
+      let isOwner = before.ownerId == request.auth.uid;
+      let noChange = added.size() == 0 && removed.size() == 0;
+      let selfJoin = added == [request.auth.uid] && removed.size() == 0 && request.auth.token.email in before.invitedEmails;
+      let ownerRemovesOthers = isOwner && added.size() == 0 && !(request.auth.uid in removed);
+      let selfLeave = removed == [request.auth.uid] && added.size() == 0;
+      return noChange || selfJoin || ownerRemovesOthers || selfLeave;
+    }
+
+    function memberKeysMatch(memberUids) {
+      return request.resource.data.members.keys().toSet() == memberUids.toSet();
+    }
+
+    function isValidEntry(entry) {
+      return entry.type in ['income', 'expense']
+        && entry.amount is number
+        && entry.amount > 0
+        && entry.category is string
+        && entry.note is string
+        && entry.date is timestamp
+        && entry.createdBy == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow get, create, update, delete: if isSelf(uid);
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get, list: if isMember(resource.data) || isInvited(resource.data);
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.invitedEmails.size() == 0
+        && memberKeysMatch(request.resource.data.memberUids)
+        && request.resource.data.name is string
+        && request.resource.data.currency is string;
+
+      allow update: if (isMember(resource.data) || isInvited(resource.data))
+        && request.resource.data.ownerId == resource.data.ownerId
+        && memberKeysMatch(request.resource.data.memberUids)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'emoji', 'currency', 'invitedEmails', 'stats', 'members', 'memberUids'])
+        && (isMember(resource.data)
+          || request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['members', 'memberUids', 'invitedEmails']))
+        && (request.resource.data.invitedEmails == resource.data.invitedEmails
+          || resource.data.ownerId == request.auth.uid
+          || request.resource.data.invitedEmails
+            == resource.data.invitedEmails.filter(email => email != request.auth.token.email))
+        && membershipChangeIsAllowed(resource.data, request.resource.data);
+
+      allow delete: if isMember(resource.data) && resource.data.ownerId == request.auth.uid;
+
+      match /entries/{entryId} {
+        allow read: if isMember(workspace(workspaceId));
+
+        allow create: if isMember(workspace(workspaceId))
+          && isValidEntry(request.resource.data);
+
+        allow update: if isMember(workspace(workspaceId))
+          && request.resource.data.createdBy == resource.data.createdBy
+          && isValidEntry(request.resource.data);
+
+        allow delete: if isMember(workspace(workspaceId));
+      }
+    }
+  }
+}

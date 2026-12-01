@@ -1,45 +1,65 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
+import { StatusBar } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthProvider } from '@/state/AuthProvider';
+import { PreferencesProvider, usePreferences } from '@/state/PreferencesProvider';
+import { WorkspacesProvider } from '@/state/WorkspacesProvider';
+import { AppLockProvider } from '@/state/AppLockProvider';
+import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+  BottomSheetModalProvider,
+  ConfirmProvider,
+  SheetRegistryProvider,
+  ToastProvider,
+} from '@/components';
+import { SheetsProvider } from '@/features/shell/SheetsContext';
+import { LockOverlay } from '@/features/lock/LockScreen';
+import { RootNavigator } from '@/navigation/RootNavigator';
 
-function App() {
-  const isDarkMode = useColorScheme() === 'dark';
-
+export default function App() {
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <AuthProvider>
+          <PreferencesProvider>
+            <ThemedApp />
+          </PreferencesProvider>
+        </AuthProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
+function ThemedApp() {
+  const { theme } = usePreferences();
   return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
+    <ThemeProvider preference={theme}>
+      <AppShell />
+    </ThemeProvider>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
-
-export default App;
+function AppShell() {
+  const theme = useTheme();
+  return (
+    <>
+      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
+      <BottomSheetModalProvider>
+        <SheetRegistryProvider>
+          <WorkspacesProvider>
+            <AppLockProvider>
+              <SheetsProvider>
+                <ToastProvider>
+                  <ConfirmProvider>
+                    <RootNavigator />
+                    <LockOverlay />
+                  </ConfirmProvider>
+                </ToastProvider>
+              </SheetsProvider>
+            </AppLockProvider>
+          </WorkspacesProvider>
+        </SheetRegistryProvider>
+      </BottomSheetModalProvider>
+    </>
+  );
+}

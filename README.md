@@ -1,85 +1,136 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# MeroKhata
 
-# Getting Started
+MeroKhata ("my ledger") is an Android expense tracker built with React Native 0.88, TypeScript and Bun, backed by Firebase Authentication and Cloud Firestore. Sign in with email, create workspaces for yourself or your household, and track income and expenses with a live dashboard, searchable entries and an optional PIN / biometric app lock.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## Tech stack
 
-## Step 1: Start Metro
+| Layer | Choice |
+| --- | --- |
+| Runtime | React Native 0.88 (new architecture, Hermes), React 19, TypeScript 6 |
+| Package manager | Bun (lockfile: `bun.lock`) |
+| Backend | Firebase Auth (email + password), Cloud Firestore (real-time listeners, offline cache) |
+| Navigation | React Navigation 7 (native stack + bottom tabs with a custom floating tab bar) |
+| UI | Custom design system in `src/theme` + `src/components`, Bricolage Grotesque font, `react-native-svg` charts, `@gorhom/bottom-sheet` |
+| Storage | `react-native-keychain` for the app-lock PIN (Android Keystore) |
+| Android | `com.balibabu.merokhata`, Kotlin 2.4, AGP 9.2, Gradle 9.4 |
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Project layout
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+```
+App.tsx                  providers (theme, auth, workspaces, lock, sheets, toast) + root navigator
+src/
+  theme/                 color tokens (light/dark), typography, ThemeProvider
+  components/            reusable UI kit (Button, Card, Input, Segment, Chip, Sheet, Toast, ...)
+  icons/                 SVG icon paths
+  models/                Entry, Workspace, UserProfile, Period types
+  data/                  category catalog, currencies, workspace emojis
+  lib/                   dates, money formatting, Firebase access, error mapping
+  utils/                 period buckets, dashboard aggregation, grouping, filtering
+  services/              auth, Firestore (users, workspaces, entries, account), Keychain
+  state/                 AuthProvider, WorkspacesProvider, AppLockProvider, PreferencesProvider
+  features/              auth, workspace, dashboard, entries, settings, lock, shell (tabs, sheets)
+  navigation/            root navigator, param lists, navigation ref
+android/                 native project (package com.balibabu.merokhata, google-services.json)
+firestore.rules          security rules (deploy with Firebase CLI)
+```
+
+## Environment
+
+The Android toolchain on this machine lives in the home directory (no root required):
+
+| Tool | Location |
+| --- | --- |
+| Bun 1.4 | `~/.nvm/versions/node/v24.21.0/bin/bun` |
+| JDK 17 (Temurin) | `~/opt/jdk-17` |
+| Android SDK (platform 37, build-tools 37.0.0, NDK 27.1, CMake 3.22) | `~/Android/Sdk` |
+
+`~/.bashrc` exports `JAVA_HOME`, `ANDROID_HOME` and adds `platform-tools` / `cmdline-tools` to `PATH`. Open a new terminal (or `source ~/.bashrc`) before building. `android/local.properties` points Gradle at the SDK.
+
+## Firebase setup
+
+1. In the [Firebase Console](https://console.firebase.google.com/project/merokhata-e8429), open **Build → Firestore Database → Create database** (any region, production mode).
+2. Deploy the security rules (one time, requires `firebase login`):
+   ```sh
+   bunx firebase login
+   bunx firebase use merokhata-e8429
+   bunx firebase deploy --only firestore:rules,indexes
+   ```
+   Until the rules are deployed the app cannot read or write data.
+3. Email/Password sign-in is already enabled in the project (`Authentication → Sign-in method`).
+4. `android/app/google-services.json` is wired to the Android package `com.balibabu.merokhata`.
+
+## Development
 
 ```sh
+bun install
 bun start
 ```
 
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
+In a second terminal:
 
 ```sh
 bun run android
 ```
 
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+### Quality checks
 
 ```sh
-bundle install
+bun run lint
+bunx tsc --noEmit
+bun run test
 ```
 
-Then, and every time you update your native dependencies, run:
+## Building installable artifacts
+
+### Debug APK (all ABIs)
 
 ```sh
-bundle exec pod install
+cd android && ./gradlew assembleDebug
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+Output: `android/app/build/outputs/apk/debug/app-debug.apk`
+
+### Signed release AAB (Google Play)
 
 ```sh
-bun run ios
+cd android && ./gradlew bundleRelease
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+Output: `android/app/build/outputs/bundle/release/app-release.aab`
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+### Signed release APK
 
-## Step 3: Modify your app
+```sh
+cd android && ./gradlew assembleRelease
+```
 
-Now that you have successfully run the app, let's make changes!
+Output: `android/app/build/outputs/apk/release/app-release.apk`
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+### Release signing
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+The release keystore was generated at `~/.keystores/merokhata-release.keystore` (alias `merokhata`). Its credentials live in `~/.gradle/gradle.properties`:
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+```
+MEROKHATA_RELEASE_STORE_FILE=/home/nanobotuser/.keystores/merokhata-release.keystore
+MEROKHATA_RELEASE_KEY_ALIAS=merokhata
+MEROKHATA_RELEASE_STORE_PASSWORD=...
+MEROKHATA_RELEASE_KEY_PASSWORD=...
+```
 
-## Congratulations! :tada:
+Back the keystore and these values up somewhere safe: every Play Store upload must be signed with the same key. If the properties are missing, release builds fall back to the debug keystore.
 
-You've successfully run and modified your React Native App. :partying_face:
+## Data model
 
-### Now what?
+```
+users/{uid}                          displayName, email, theme, lastWorkspaceId, createdAt
+workspaces/{id}                      name, emoji, currency, ownerId,
+                                     members{uid: {displayName, role, joinedAt}}, memberUids[],
+                                     invitedEmails[], stats{income, expense, balance, entries}
+workspaces/{id}/entries/{entryId}    type, amount, category, note, date, createdBy, createdAt, updatedAt
+```
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+`stats` on the workspace document is maintained with atomic increments on every entry write so the workspace list can show balances without reading all entries. Members are invited by email; the invitee accepts from the Workspace tab.
 
-# Troubleshooting
+## App lock
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+Settings → App lock asks for a 4-digit PIN that is stored in the Android Keystore through `react-native-keychain`. When enabled, the app locks every time it goes to the background. If the device has biometrics, an optional fingerprint/face unlock stores a second Keychain entry protected by the biometric key.
