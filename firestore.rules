@@ -12,40 +12,53 @@ service cloud.firestore {
     }
 
     function isMember(ws) {
-      return isSignedIn() && request.auth.uid in ws.data.memberUids;
+      return isSignedIn() && request.auth.uid in ws.memberUids;
     }
 
     function isInvited(ws) {
-      return isSignedIn() && request.auth.token.email in ws.data.invitedEmails;
+      return isSignedIn() && request.auth.token.email in ws.invitedEmails;
     }
 
     function workspace(workspaceId) {
       return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data;
     }
 
+    function only(value) {
+      return [value].toSet();
+    }
+
+    function sameSet(a, b) {
+      return a.difference(b).size() == 0 && b.difference(a).size() == 0;
+    }
+
     function membershipChangeIsAllowed(before, after) {
-      let added = after.memberUids.filter(uid => !(uid in before.memberUids));
-      let removed = before.memberUids.filter(uid => !(uid in after.memberUids));
+      let added = after.memberUids.toSet().difference(before.memberUids.toSet());
+      let removed = before.memberUids.toSet().difference(after.memberUids.toSet());
       let isOwner = before.ownerId == request.auth.uid;
       let noChange = added.size() == 0 && removed.size() == 0;
-      let selfJoin = added == [request.auth.uid] && removed.size() == 0 && request.auth.token.email in before.invitedEmails;
-      let ownerRemovesOthers = isOwner && added.size() == 0 && !(request.auth.uid in removed);
-      let selfLeave = removed == [request.auth.uid] && added.size() == 0;
+      let selfJoin = sameSet(added, only(request.auth.uid))
+        && removed.size() == 0
+        && request.auth.token.email in before.invitedEmails;
+      let ownerRemovesOthers = isOwner
+        && added.size() == 0
+        && !removed.hasAny([request.auth.uid]);
+      let selfLeave = !isOwner
+        && added.size() == 0
+        && sameSet(removed, only(request.auth.uid));
       return noChange || selfJoin || ownerRemovesOthers || selfLeave;
     }
 
     function memberKeysMatch(memberUids) {
-      return request.resource.data.members.keys().toSet() == memberUids.toSet();
+      return sameSet(request.resource.data.members.keys().toSet(), memberUids.toSet());
     }
 
-    function isValidEntry(entry) {
+    function hasValidEntryFields(entry) {
       return entry.type in ['income', 'expense']
         && entry.amount is number
         && entry.amount > 0
         && entry.category is string
         && entry.note is string
-        && entry.date is timestamp
-        && entry.createdBy == request.auth.uid;
+        && entry.date is timestamp;
     }
 
     match /users/{uid} {
@@ -66,6 +79,9 @@ service cloud.firestore {
 
       allow update: if (isMember(resource.data) || isInvited(resource.data))
         && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.name is string
+        && request.resource.data.currency is string
+        && request.resource.data.emoji is string
         && memberKeysMatch(request.resource.data.memberUids)
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name', 'emoji', 'currency', 'invitedEmails', 'stats', 'members', 'memberUids'])
@@ -74,8 +90,9 @@ service cloud.firestore {
             .hasOnly(['members', 'memberUids', 'invitedEmails']))
         && (request.resource.data.invitedEmails == resource.data.invitedEmails
           || resource.data.ownerId == request.auth.uid
-          || request.resource.data.invitedEmails
-            == resource.data.invitedEmails.filter(email => email != request.auth.token.email))
+          || sameSet(
+            request.resource.data.invitedEmails.toSet(),
+            resource.data.invitedEmails.toSet().difference(only(request.auth.token.email))))
         && membershipChangeIsAllowed(resource.data, request.resource.data);
 
       allow delete: if isMember(resource.data) && resource.data.ownerId == request.auth.uid;
@@ -84,11 +101,12 @@ service cloud.firestore {
         allow read: if isMember(workspace(workspaceId));
 
         allow create: if isMember(workspace(workspaceId))
-          && isValidEntry(request.resource.data);
+          && hasValidEntryFields(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid;
 
         allow update: if isMember(workspace(workspaceId))
           && request.resource.data.createdBy == resource.data.createdBy
-          && isValidEntry(request.resource.data);
+          && hasValidEntryFields(request.resource.data);
 
         allow delete: if isMember(workspace(workspaceId));
       }

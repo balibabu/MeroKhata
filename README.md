@@ -31,7 +31,9 @@ src/
   features/              auth, workspace, dashboard, entries, settings, lock, shell (tabs, sheets)
   navigation/            root navigator, param lists, navigation ref
 android/                 native project (package com.balibabu.merokhata, google-services.json)
-firestore.rules          security rules (deploy with Firebase CLI)
+firestore.rules          security rules (deploy with `bun run deploy:rules`)
+scripts/                 test-firestore-rules.ts: behaviour tests for the rules (run with `bun run test:rules`)
+.firebaserc              default Firebase project (merokhata-e8429)
 ```
 
 ## Environment
@@ -48,16 +50,31 @@ The Android toolchain on this machine lives in the home directory (no root requi
 
 ## Firebase setup
 
-1. In the [Firebase Console](https://console.firebase.google.com/project/merokhata-e8429), open **Build → Firestore Database → Create database** (any region, production mode).
-2. Deploy the security rules (one time, requires `firebase login`):
-   ```sh
-   bunx firebase login
-   bunx firebase use merokhata-e8429
-   bunx firebase deploy --only firestore:rules,indexes
-   ```
-   Until the rules are deployed the app cannot read or write data.
-3. Email/Password sign-in is already enabled in the project (`Authentication → Sign-in method`).
-4. `android/app/google-services.json` is wired to the Android package `com.balibabu.merokhata`.
+The project `merokhata-e8429` is fully wired:
+
+1. The Firestore database `(default)` exists (production mode) and the rules in [firestore.rules](firestore.rules) are deployed.
+2. Email/Password sign-in is enabled (`Authentication → Sign-in method`). A test account exists: `test@gmail.com` / `tester12345`.
+3. `android/app/google-services.json` is wired to the Android package `com.balibabu.merokhata`.
+4. The Firebase CLI on this machine is logged in (credentials in `~/.config/configstore/firebase-tools.json`) and `.firebaserc` selects the project, so deploys need no extra flags.
+
+### Changing the security rules
+
+Edit `firestore.rules`, prove the behaviour against the real rules engine, then deploy:
+
+```sh
+bun run test:rules      # 59 allow/deny cases run through the Firebase Rules API (compiles + evaluates)
+bun run deploy:rules    # bunx firebase-tools deploy --only firestore:rules,indexes
+```
+
+`test:rules` refreshes the CLI access token itself; set `FIREBASE_ACCESS_TOKEN` to use a different token. On a headless machine, log in with `bunx firebase-tools login --no-localhost`, open the printed URL, then finish with `bunx firebase-tools login <code>`.
+
+### What the rules enforce
+
+- Users can read and write only their own `users/{uid}` document.
+- A workspace is readable by its members and by invitees (`memberUids` / `invitedEmails`); only the owner may delete it or manage invites and members.
+- Creating a workspace requires the creator to be the sole member and owner, with no invitees.
+- Joining (adding yourself) requires your email to be in `invitedEmails`; leaving (removing yourself) is not allowed for the owner; members never gain rights over other members; `members` keys and `memberUids` must stay in sync and the owner cannot change.
+- Entries are readable and writable only by workspace members, must have a positive numeric `amount`, a `type` of `income` or `expense`, string `category` and `note`, a timestamp `date`, and `createdBy` must be the writer on create and can never change afterwards.
 
 ## Development
 
@@ -78,6 +95,7 @@ bun run android
 bun run lint
 bunx tsc --noEmit
 bun run test
+bun run test:rules
 ```
 
 ## Building installable artifacts
