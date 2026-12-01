@@ -14,7 +14,7 @@ import { IncomeExpenseCards } from './IncomeExpenseCards';
 import { StatTiles } from './StatTiles';
 
 export function DashboardScreen() {
-  const { active, entries, entriesStatus, entriesError, workspaces } = useWorkspaces();
+  const { active, entries, entriesStatus, entriesError, workspaces, retryEntries } = useWorkspaces();
   const { openCreateEntry, openCreateWorkspace } = useSheets();
   const { colors } = useTheme();
   const [period, setPeriod] = useState<PeriodKey>('month');
@@ -47,7 +47,12 @@ export function DashboardScreen() {
       {entriesStatus === 'loading' ? (
         <Spinner label="Loading entries" />
       ) : entriesStatus === 'error' ? (
-        <EmptyState icon="alert" title="Could not load entries" hint={entriesError ?? undefined} />
+        <EmptyState
+          icon="alert"
+          title="Could not load entries"
+          hint={entriesError ?? undefined}
+          action={{ label: 'Try again', onPress: retryEntries }}
+        />
       ) : (
         <View style={{ gap: 12 }}>
           <BalanceHero summary={summary} currency={active.currency} />

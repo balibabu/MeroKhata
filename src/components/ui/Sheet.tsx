@@ -52,9 +52,20 @@ export function Sheet({
 
   const contentStyle: StyleProp<ViewStyle> = {
     paddingHorizontal: theme.space.screen,
+    paddingTop: 22,
     paddingBottom: bottomPadding,
     gap: 14,
   };
+
+  const header = (
+    <SheetHeader
+      title={title}
+      cancelLabel={cancelLabel}
+      actionLabel={actionLabel}
+      onCancel={() => dismiss(name)}
+      onAction={onAction}
+    />
+  );
 
   return (
     <BottomSheetModal
@@ -75,24 +86,19 @@ export function Sheet({
         borderTopRightRadius: theme.radius.sheet,
       }}
     >
-      <SheetHeader
-        title={title}
-        cancelLabel={cancelLabel}
-        actionLabel={actionLabel}
-        onCancel={() => dismiss(name)}
-        onAction={onAction}
-      />
       {scroll ? (
         <BottomSheetScrollView
           contentContainerStyle={contentStyle}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {header}
           {children}
           {footer}
         </BottomSheetScrollView>
       ) : (
         <BottomSheetView style={contentStyle}>
+          {header}
           {children}
           {footer}
         </BottomSheetView>
@@ -114,16 +120,15 @@ function SheetHeader({
   onCancel: () => void;
   onAction?: () => void;
 }) {
-  const theme = useTheme();
+  if (!title && !actionLabel && !cancelLabel) {
+    return null;
+  }
   return (
     <View
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: theme.space.screen,
-        paddingTop: 22,
-        paddingBottom: title || cancelLabel ? 14 : 0,
       }}
     >
       <AppText variant="h2" style={{ flex: 1 }}>

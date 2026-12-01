@@ -40,7 +40,7 @@ function toItems(entries: Entry[]): ListItem[] {
 
 export function EntriesScreen() {
   const insets = useSafeAreaInsets();
-  const { active, entries, entriesStatus, entriesError } = useWorkspaces();
+  const { active, entries, entriesStatus, entriesError, retryEntries } = useWorkspaces();
   const { openCreateEntry, openEntryActions } = useSheets();
   const [filter, setFilter] = useState<EntryFilter>(defaultEntryFilter);
 
@@ -86,7 +86,14 @@ export function EntriesScreen() {
   if (entriesStatus === 'loading') {
     emptyState = <Spinner label="Loading entries" />;
   } else if (entriesStatus === 'error') {
-    emptyState = <EmptyState icon="alert" title="Could not load entries" hint={entriesError ?? undefined} />;
+    emptyState = (
+      <EmptyState
+        icon="alert"
+        title="Could not load entries"
+        hint={entriesError ?? undefined}
+        action={{ label: 'Try again', onPress: retryEntries }}
+      />
+    );
   } else if (!active) {
     emptyState = <EmptyState icon="alert" title="No workspace selected" />;
   } else if (entries.length === 0) {

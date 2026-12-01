@@ -136,6 +136,52 @@ describe('Sheet under edge-to-edge', () => {
     unmount(renderer);
   });
 
+  it('keeps the header inside the measured container so dynamic sizing counts it', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test" title="Title">
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    const scroll = renderer.root.findByProps({ testID: 'sheet-scroll' });
+    const texts = scroll.findAll(node => node.type === Text).map(node => String(node.props.children));
+    expect(texts).toEqual(['Title', 'Cancel', 'Body']);
+    expect(scroll.props.style.paddingTop).toBe(22);
+    const modal = renderer.root.findByProps({ testID: 'sheet-modal' });
+    expect(modal.findAll(node => node.type === Text && node.props.children === 'Title')).toHaveLength(1);
+    unmount(renderer);
+  });
+
+  it('keeps the header inside the measured container for non-scrolling sheets', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test" title="Title" scroll={false}>
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    const view = renderer.root.findByProps({ testID: 'sheet-view' });
+    const texts = view.findAll(node => node.type === Text).map(node => String(node.props.children));
+    expect(texts).toEqual(['Title', 'Cancel', 'Body']);
+    unmount(renderer);
+  });
+
+  it('renders no header when there is nothing to show and still pads the top', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test" cancelLabel={null}>
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    const scroll = renderer.root.findByProps({ testID: 'sheet-scroll' });
+    const texts = scroll.findAll(node => node.type === Text).map(node => String(node.props.children));
+    expect(texts).toEqual(['Body']);
+    expect(scroll.props.style.paddingTop).toBe(22);
+    unmount(renderer);
+  });
+
   it('removes the navigation bar padding while the keyboard is shown and restores it afterwards', () => {
     const renderer = render(
       hosts(

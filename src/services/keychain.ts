@@ -37,6 +37,10 @@ export async function clearPin(): Promise<boolean> {
   return Keychain.resetGenericPassword({ service: PIN_SERVICE });
 }
 
+export async function hasPin(): Promise<boolean> {
+  return Keychain.hasGenericPassword({ service: PIN_SERVICE });
+}
+
 export async function saveBiometricUnlock(pin: string): Promise<Result | false> {
   return Keychain.setGenericPassword(USERNAME, pin, {
     service: BIOMETRIC_SERVICE,
@@ -71,11 +75,11 @@ export async function supportsBiometrics(): Promise<boolean> {
 }
 
 export async function readLockSettings(): Promise<LockSettings> {
-  const [pin, biometric] = await Promise.all([
-    readPin().catch(() => null),
+  const [hasStoredPin, biometric] = await Promise.all([
+    hasPin().catch(() => true),
     hasBiometricUnlock().catch(() => false),
   ]);
-  if (pin === null) {
+  if (!hasStoredPin) {
     return lockSettingsDisabled;
   }
   return { enabled: true, biometrics: biometric };

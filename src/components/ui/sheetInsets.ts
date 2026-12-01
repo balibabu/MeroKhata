@@ -21,6 +21,10 @@ export const SHEET_KEYBOARD_INPUT_MODE = sheetKeyboardInputMode(
   Number(Platform.Version),
 );
 
+export const KEYBOARD_RESIZES_WINDOW = SHEET_KEYBOARD_INPUT_MODE === 'adjustResize';
+
+export const KEYBOARD_AVOID_BEHAVIOR = KEYBOARD_RESIZES_WINDOW ? undefined : 'padding';
+
 export function useSheetBottomPadding(): number {
   const { bottom } = useSafeAreaInsets();
   return sheetBottomPadding(bottom, useKeyboardVisible());

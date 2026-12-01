@@ -26,7 +26,7 @@ export interface PinSetupRequest {
   onComplete: (pin: string) => void;
 }
 
-interface SheetsContextValue {
+export interface SheetsContextValue {
   state: SheetState;
   session: number;
   datePick: DatePickRequest | null;

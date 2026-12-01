@@ -5,6 +5,7 @@ import {
   TextInput,
   type StyleProp,
   type TextInputProps,
+  type TextStyle,
   type ViewStyle,
   View,
 } from 'react-native';
@@ -21,6 +22,7 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
   toggleSecure?: boolean;
   sheet?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
   trailing?: ReactNode;
 }
 
@@ -32,6 +34,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     toggleSecure,
     sheet = false,
     containerStyle,
+    inputStyle,
     trailing,
     secureTextEntry,
     ...rest
@@ -86,15 +89,18 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
             setFocused(false);
             rest.onBlur?.(event);
           }}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            paddingVertical: 14,
-            fontFamily,
-            fontSize: 15,
-            lineHeight: 20,
-            color: theme.colors.ink,
-          }}
+          style={[
+            {
+              flex: 1,
+              minWidth: 0,
+              paddingVertical: 14,
+              fontFamily,
+              fontSize: 15,
+              lineHeight: 20,
+              color: theme.colors.ink,
+            },
+            inputStyle,
+          ]}
         />
         {toggleSecure ? (
           <Pressable

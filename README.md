@@ -155,11 +155,13 @@ The signature is verified with `apksigner`, so an install failure on a specific 
 
 ## Edge-to-edge and system bars
 
-`targetSdk` is 36, so Android 15+ forces the app to draw behind a transparent status bar and navigation bar and stops resizing the window for the keyboard. `MainActivity` opts in on every Android version (`setEdgeToEdgeFeatureFlagOn()`) so the app behaves the same everywhere. The rules for all UI code:
+`targetSdk` is 36, so Android 15+ forces the app to draw behind a transparent status bar and navigation bar and stops resizing the window for the keyboard. React Native turns its edge-to-edge flag on automatically only where the OS enforces it; below Android 15 the window keeps opaque system bars and still resizes for the keyboard, which is what `adjustResize` depends on. The rules for all UI code:
 
-- Screens use `Screen` (or `useSafeAreaInsets()` directly): top padding `insets.top`, bottom padding `insets.bottom`.
+- Screens use `Screen` (or `useSafeAreaInsets()` directly): top padding `insets.top`, bottom padding `insets.bottom` (both are 0 below Android 15).
 - The tab bar and toast are positioned `insets.bottom` above the screen edge.
-- Every bottom sheet goes through `Sheet`/`ConfirmSheet`, which set `topInset` to the status-bar height and pad content by `useSheetBottomPadding()` (`insets.bottom`, dropped while the keyboard is shown). From Android 15 the window no longer resizes for the keyboard, so gorhom runs in `adjustPan` + `interactive` mode there and lifts the sheet itself from React Native's keyboard events; below Android 15 the manifest's `adjustResize` still resizes the window, so gorhom stays in `adjustResize` mode and lets the window do it (lifting it too would raise the sheet twice).
+- Every bottom sheet goes through `Sheet`/`ConfirmSheet`. Both set `topInset` to the status-bar height and pad content by `useSheetBottomPadding()` (`insets.bottom`, dropped while the keyboard is shown). From Android 15 the window no longer resizes for the keyboard, so gorhom runs in `adjustPan` + `interactive` mode there and lifts the sheet itself from React Native's keyboard events; below Android 15 the manifest's `adjustResize` still resizes the window, so gorhom stays in `adjustResize` mode and lets the window do it (lifting it too would raise the sheet twice).
+- All sheet content lives inside the container gorhom measures: dynamic sizing gives the content container a fixed `height` with `overflow: hidden`, so anything rendered as a sibling of the `BottomSheetScrollView`/`BottomSheetView` (including the header) would be invisible to that measurement and clip the bottom of the form. `Sheet` therefore renders its header as the first child of the measured container, and `ConfirmSheet` uses `BottomSheetView` rather than a plain `View`.
+- `KeyboardAvoidingView` inside a `Modal` (the lock screen) uses `behavior={KEYBOARD_AVOID_BEHAVIOR}`: `padding` from Android 15, where the Modal window no longer resizes, and nothing below, where it does.
 
 ## Data model
 
@@ -175,4 +177,6 @@ workspaces/{id}/entries/{entryId}    type, amount, category, note, date, created
 
 ## App lock
 
-Settings → App lock asks for a 4-digit PIN that is stored in the Android Keystore through `react-native-keychain`. When enabled, the app locks every time it goes to the background. If the device has biometrics, an optional fingerprint/face unlock stores a second Keychain entry protected by the biometric key.
+Settings → App lock asks for a 4-digit PIN (the system numeric keyboard, masked field, entered twice) that is stored in the Android Keystore through `react-native-keychain`. When enabled, the app locks every time it goes to the background; the lock screen uses its own PIN pad so no keyboard has to appear. If the device has biometrics, an optional fingerprint/face unlock stores a second Keychain entry protected by the biometric key.
+
+The lock is considered enabled as soon as a PIN entry exists (checked without touching the Keystore), so a Keystore read error can never silently disable it. If the saved PIN cannot be read, the lock screen says so instead of reporting a wrong PIN, and "Forgot PIN? Sign in again" re-authenticates with the Firebase account password, clears the lock and opens the Set PIN sheet. Listener failures from Firestore (for example a transient `permission-denied` while the auth token refreshes) are retried with backoff and also expose a "Try again" button.

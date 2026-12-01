@@ -2,6 +2,7 @@ import { Pressable, View } from 'react-native';
 import { useTheme } from '@/theme/ThemeContext';
 import { AppText } from '@/components/ui/AppText';
 import { Icon } from '@/components/ui/Icon';
+import { PIN_LENGTH } from './pin';
 
 interface PinPadProps {
   onDigit: (digit: string) => void;
@@ -52,8 +53,6 @@ export function PinPad({ onDigit, onBackspace, disabled }: PinPadProps) {
     </View>
   );
 }
-
-export const PIN_LENGTH = 4;
 
 export function PinDots({ count, error }: { count: number; error?: boolean }) {
   const theme = useTheme();

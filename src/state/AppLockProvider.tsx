@@ -13,8 +13,9 @@ import {
 } from '@/services/keychain';
 
 export type LockStatus = 'loading' | 'ready';
+export type PinAttempt = 'unlocked' | 'wrong' | 'unreadable';
 
-interface AppLockContextValue {
+export interface AppLockContextValue {
   settings: LockSettings;
   status: LockStatus;
   locked: boolean;
@@ -24,7 +25,7 @@ interface AppLockContextValue {
   setBiometrics: (enabled: boolean) => Promise<void>;
   changePin: (pin: string) => Promise<void>;
   verify: (pin: string) => Promise<boolean>;
-  unlockWithPin: (pin: string) => Promise<boolean>;
+  unlockWithPin: (pin: string) => Promise<PinAttempt>;
   unlockBiometrically: () => Promise<boolean>;
   unlock: () => void;
 }
@@ -41,7 +42,7 @@ const AppLockContext = createContext<AppLockContextValue>({
   setBiometrics: async () => {},
   changePin: async () => {},
   verify: async () => false,
-  unlockWithPin: async () => false,
+  unlockWithPin: async () => 'wrong',
   unlockBiometrically: async () => false,
   unlock: () => {},
 });
@@ -121,20 +122,32 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     [settings.biometrics],
   );
 
-  const verify = useCallback(async (pin: string) => {
-    const stored = await readPin();
-    return stored !== null && stored === pin;
+  const readStoredPin = useCallback(async (): Promise<{ stored: string | null; readable: boolean }> => {
+    try {
+      return { stored: await readPin(), readable: true };
+    } catch {
+      return { stored: null, readable: false };
+    }
   }, []);
 
-  const unlockWithPin = useCallback(
+  const verify = useCallback(
     async (pin: string) => {
-      const ok = await verify(pin);
-      if (ok) {
-        setLocked(false);
-      }
-      return ok;
+      const { stored } = await readStoredPin();
+      return stored !== null && stored === pin;
     },
-    [verify],
+    [readStoredPin],
+  );
+
+  const unlockWithPin = useCallback(
+    async (pin: string): Promise<PinAttempt> => {
+      const { stored, readable } = await readStoredPin();
+      if (readable && stored === pin) {
+        setLocked(false);
+        return 'unlocked';
+      }
+      return readable ? 'wrong' : 'unreadable';
+    },
+    [readStoredPin],
   );
 
   const unlockBiometrically = useCallback(async () => {

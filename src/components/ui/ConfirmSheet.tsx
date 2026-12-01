@@ -6,8 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { View } from 'react-native';
+import { BottomSheetModal, BottomSheetView } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { Button } from './Button';
@@ -110,7 +109,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           }
         }}
       >
-        <View
+        <BottomSheetView
           style={{
             paddingHorizontal: theme.space.screen,
             paddingTop: 26,
@@ -146,7 +145,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             variant="ghost"
             onPress={() => settle(null)}
           />
-        </View>
+        </BottomSheetView>
       </BottomSheetModal>
     </ConfirmContext.Provider>
   );

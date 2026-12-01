@@ -13,7 +13,7 @@ import { WorkspaceCard } from './WorkspaceCard';
 
 export function WorkspaceScreen() {
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
-  const { workspaces, invites, status, error, active, selectWorkspace } = useWorkspaces();
+  const { workspaces, invites, status, error, active, selectWorkspace, retryWorkspaces } = useWorkspaces();
   const { user } = useAuth();
   const { openCreateWorkspace } = useSheets();
   const toast = useToast();
@@ -63,7 +63,12 @@ export function WorkspaceScreen() {
         {status === 'loading' ? (
           <Spinner label="Loading workspaces" />
         ) : status === 'error' ? (
-          <EmptyState icon="alert" title="Could not load workspaces" hint={error ?? undefined} />
+          <EmptyState
+            icon="alert"
+            title="Could not load workspaces"
+            hint={error ?? undefined}
+            action={{ label: 'Try again', onPress: retryWorkspaces }}
+          />
         ) : workspaces.length === 0 ? (
           <EmptyState
             emoji="🏡"
