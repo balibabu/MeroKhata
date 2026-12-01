@@ -1,4 +1,4 @@
-package com.merokhata
+package com.balibabu.merokhata
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

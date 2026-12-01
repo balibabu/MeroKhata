@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "698184355569",
+    "project_id": "merokhata-e8429",
+    "storage_bucket": "merokhata-e8429.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:698184355569:android:f0c3b1cddce96dc0116350",
+        "android_client_info": {
+          "package_name": "com.balibabu.merokhata"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCgxxVb0HPqYjiHt7P14-gBkYzRWdRzUUw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
