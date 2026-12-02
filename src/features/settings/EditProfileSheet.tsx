@@ -29,10 +29,8 @@ export function EditProfileSheet() {
     }
     setBusy(true);
     try {
-      await Promise.all([
-        updateDisplayName(trimmed),
-        updateUserProfile(user.uid, { displayName: trimmed }),
-      ]);
+      await updateDisplayName(trimmed);
+      updateUserProfile(user.uid, { displayName: trimmed });
       dismiss(SHEET_NAMES.editProfile);
       toast.show('Profile updated');
     } catch (error) {

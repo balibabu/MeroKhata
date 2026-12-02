@@ -22,7 +22,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     (preference: ThemePreference) => {
       setLocalTheme(preference);
       if (user) {
-        updateUserProfile(user.uid, { theme: preference }).catch(() => {});
+        updateUserProfile(user.uid, { theme: preference });
       }
     },
     [user],

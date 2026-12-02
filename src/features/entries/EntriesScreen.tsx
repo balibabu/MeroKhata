@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/money';
 import type { Entry } from '@/models/entry';
 import { useWorkspaces } from '@/state/WorkspacesProvider';
 import { useSheets } from '@/features/shell/SheetsContext';
+import { SyncBanner } from '@/features/shell/SyncBanner';
 import {
   defaultEntryFilter,
   filterEntries,
@@ -126,6 +127,7 @@ export function EntriesScreen() {
       }}
       ListHeaderComponent={
         <View style={{ gap: 12 }}>
+          <SyncBanner />
           <AppText variant="h2">Entries</AppText>
           <Input
             leftIcon="search"

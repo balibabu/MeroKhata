@@ -4,20 +4,27 @@ const batch = {
   delete: jest.fn(),
   commit: jest.fn(() => Promise.resolve()),
 };
+const metadata = { fromCache: true, hasPendingWrites: false };
+const documentSnapshot = { exists: false, data: () => undefined, metadata };
 
 module.exports = {
   getFirestore: () => ({}),
+  getPersistentCacheIndexManager: jest.fn(() => ({})),
+  enablePersistentCacheIndexAutoCreation: jest.fn(() => Promise.resolve()),
+  waitForPendingWrites: jest.fn(() => Promise.resolve()),
   collection: jest.fn(() => ({})),
   doc: jest.fn(() => ({ id: 'doc-id' })),
   query: jest.fn(() => ({})),
   where: jest.fn(() => ({})),
   orderBy: jest.fn(() => ({})),
   limit: jest.fn(() => ({})),
-  onSnapshot: jest.fn((_target, onNext) => {
-    onNext({ docs: [], exists: false, data: () => undefined });
+  onSnapshot: jest.fn((target, a, b) => {
+    const onNext = typeof a === 'function' ? a : b;
+    onNext({ docs: [], exists: false, data: () => undefined, metadata });
     return () => {};
   }),
-  getDoc: jest.fn(() => Promise.resolve({ exists: false, data: () => undefined })),
+  getDoc: jest.fn(() => Promise.resolve(documentSnapshot)),
+  getDocFromCache: jest.fn(() => Promise.resolve(documentSnapshot)),
   getDocs: jest.fn(() => Promise.resolve({ docs: [], empty: true, size: 0 })),
   setDoc: jest.fn(() => Promise.resolve()),
   updateDoc: jest.fn(() => Promise.resolve()),

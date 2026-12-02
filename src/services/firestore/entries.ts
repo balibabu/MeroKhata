@@ -14,8 +14,10 @@ import type { Entry, EntryInput, EntryType } from '@/models/entry';
 import { db } from '@/lib/firebase';
 import { toEntry, type RawEntry } from './converters';
 import { entriesRef, entryRef, workspaceRef } from './workspaces';
+import { trackWrite } from './writes';
 
 const ENTRY_LIMIT = 2000;
+const WRITE_LABEL = 'Entry';
 
 export function observeEntries(
   workspaceId: string,
@@ -79,7 +81,7 @@ export async function addEntry(
   const batch = writeBatch(db());
   batch.set(ref, { ...entryData(input, uid), createdAt: serverTimestamp() });
   batch.update(workspaceRef(workspaceId), statsUpdate(null, 0, input.type, input.amount, 1));
-  await batch.commit();
+  trackWrite(WRITE_LABEL, batch.commit());
   return ref.id;
 }
 
@@ -94,7 +96,7 @@ export async function updateEntry(
     workspaceRef(workspaceId),
     statsUpdate(entry.type, entry.amount, input.type, input.amount, 0),
   );
-  await batch.commit();
+  trackWrite(WRITE_LABEL, batch.commit());
 }
 
 export async function deleteEntry(workspaceId: string, entry: Entry): Promise<void> {
@@ -104,5 +106,5 @@ export async function deleteEntry(workspaceId: string, entry: Entry): Promise<vo
     workspaceRef(workspaceId),
     statsUpdate(entry.type, entry.amount, null, 0, -1),
   );
-  await batch.commit();
+  trackWrite(WRITE_LABEL, batch.commit());
 }

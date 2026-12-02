@@ -9,6 +9,7 @@ import { describeError } from '@/lib/errors';
 import { acceptInvite, removeInvite } from '@/services/firestore/workspaces';
 import type { MainTabParamList } from '@/navigation/types';
 import { useSheets } from '@/features/shell/SheetsContext';
+import { SyncBanner } from '@/features/shell/SyncBanner';
 import { WorkspaceCard } from './WorkspaceCard';
 
 export function WorkspaceScreen() {
@@ -54,6 +55,7 @@ export function WorkspaceScreen() {
 
   return (
     <Screen>
+      <SyncBanner style={{ marginBottom: 12 }} />
       <AppText variant="h2">Pick a workspace</AppText>
       <AppText variant="body" color="muted" style={{ marginTop: 6 }}>
         Tap a workspace to open it. Use its menu to rename it, manage members or delete it.

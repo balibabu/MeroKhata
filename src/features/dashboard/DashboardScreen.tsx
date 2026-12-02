@@ -6,6 +6,7 @@ import { useWorkspaces } from '@/state/WorkspacesProvider';
 import { periodOptions, type PeriodKey } from '@/models/period';
 import { summarize } from '@/utils/aggregate';
 import { useSheets } from '@/features/shell/SheetsContext';
+import { SyncBanner } from '@/features/shell/SyncBanner';
 import { BalanceHero } from './BalanceHero';
 import { CategoryBreakdown } from './CategoryBreakdown';
 import { CashflowChart } from './CashflowChart';
@@ -40,6 +41,7 @@ export function DashboardScreen() {
 
   return (
     <Screen>
+      <SyncBanner style={{ marginBottom: 12 }} />
       <DashboardHeader />
       <View style={{ marginVertical: 16 }}>
         <Segment<PeriodKey> options={periodOptions} value={period} onChange={setPeriod} />

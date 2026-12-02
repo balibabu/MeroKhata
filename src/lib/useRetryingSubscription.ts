@@ -15,7 +15,6 @@ interface RetryingSubscriptionOptions<T> {
   enabled: boolean;
   retryToken: number;
   subscribe: Subscribe<T>;
-  prepare?: () => Promise<unknown>;
   onNext: (value: T) => void;
   onError: (error: unknown) => void;
   onRetry?: () => void;
@@ -25,7 +24,6 @@ export function useRetryingSubscription<T>({
   enabled,
   retryToken,
   subscribe,
-  prepare,
   onNext,
   onError,
   onRetry,
@@ -68,28 +66,20 @@ export function useRetryingSubscription<T>({
       }
       attempt += 1;
       onRetry?.();
-      timer = setTimeout(connect, delay);
+      timer = setTimeout(reattach, delay);
     };
 
-    const connect = () => {
+    const reattach = () => {
       unsubscribe?.();
       unsubscribe = undefined;
-      if (!prepare) {
-        attach();
-        return;
-      }
-      prepare().then(attach, error => {
-        if (!cancelled) {
-          scheduleRetry(error);
-        }
-      });
+      attach();
     };
 
-    connect();
+    attach();
     return () => {
       cancelled = true;
       clearTimeout(timer);
       unsubscribe?.();
     };
-  }, [enabled, retryToken, subscribe, prepare, onNext, onError, onRetry]);
+  }, [enabled, retryToken, subscribe, onNext, onError, onRetry]);
 }

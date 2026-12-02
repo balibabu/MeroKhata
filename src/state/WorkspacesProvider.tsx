@@ -12,7 +12,6 @@ import { describeError, getErrorCode } from '@/lib/errors';
 import { useRetryingSubscription } from '@/lib/useRetryingSubscription';
 import type { Entry } from '@/models/entry';
 import type { Workspace } from '@/models/workspace';
-import { currentUser } from '@/services/auth';
 import { observeEntries } from '@/services/firestore/entries';
 import { updateUserProfile } from '@/services/firestore/users';
 import { observeInvites, observeWorkspaces } from '@/services/firestore/workspaces';
@@ -94,8 +93,6 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     return observeInvites(email, setInvites, () => setInvites([]));
   }, [email]);
 
-  const prepareAuth = useCallback(() => currentUser()?.getIdToken() ?? Promise.resolve(), []);
-
   const subscribeWorkspaces = useCallback(
     (onNext: (next: Workspace[]) => void, onError: (err: unknown) => void) => {
       if (!uid) {
@@ -126,7 +123,6 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   useRetryingSubscription<Workspace[]>({
     enabled: !!uid,
     retryToken: workspacesRetry,
-    prepare: prepareAuth,
     subscribe: subscribeWorkspaces,
     onNext: handleWorkspacesNext,
     onError: handleWorkspacesError,
@@ -148,7 +144,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     if (!activeId || !uid || profile?.lastWorkspaceId === activeId) {
       return;
     }
-    updateUserProfile(uid, { lastWorkspaceId: activeId }).catch(() => {});
+    updateUserProfile(uid, { lastWorkspaceId: activeId });
   }, [activeId, uid, profile?.lastWorkspaceId]);
 
   const subscribeEntries = useCallback(
@@ -180,7 +176,6 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   useRetryingSubscription<Entry[]>({
     enabled: !!activeId && !!uid,
     retryToken: entriesRetry,
-    prepare: prepareAuth,
     subscribe: subscribeEntries,
     onNext: handleEntriesNext,
     onError: handleEntriesError,

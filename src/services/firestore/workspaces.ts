@@ -19,10 +19,13 @@ import {
 import { db } from '@/lib/firebase';
 import type { Workspace, WorkspaceInput } from '@/models/workspace';
 import { toWorkspace, type RawWorkspace } from './converters';
+import { trackWrite } from './writes';
 
 const WORKSPACES = 'workspaces';
 const ENTRIES = 'entries';
 const BATCH_SIZE = 400;
+const WORKSPACE_LABEL = 'Workspace';
+const INVITE_LABEL = 'Invitation';
 
 export function workspaceRef(id: string) {
   return doc(db(), WORKSPACES, id);
@@ -67,32 +70,39 @@ export async function createWorkspace(
   owner: { uid: string; displayName: string },
 ): Promise<string> {
   const ref = doc(collection(db(), WORKSPACES));
-  await setDoc(ref, {
-    name: input.name.trim(),
-    emoji: input.emoji,
-    currency: input.currency,
-    ownerId: owner.uid,
-    members: {
-      [owner.uid]: { displayName: owner.displayName, role: 'owner', joinedAt: serverTimestamp() },
-    },
-    memberUids: [owner.uid],
-    invitedEmails: [],
-    stats: { income: 0, expense: 0, balance: 0, entries: 0 },
-    createdAt: serverTimestamp(),
-  });
+  trackWrite(
+    WORKSPACE_LABEL,
+    setDoc(ref, {
+      name: input.name.trim(),
+      emoji: input.emoji,
+      currency: input.currency,
+      ownerId: owner.uid,
+      members: {
+        [owner.uid]: { displayName: owner.displayName, role: 'owner', joinedAt: serverTimestamp() },
+      },
+      memberUids: [owner.uid],
+      invitedEmails: [],
+      stats: { income: 0, expense: 0, balance: 0, entries: 0 },
+      createdAt: serverTimestamp(),
+    }),
+  );
   return ref.id;
 }
 
-export async function renameWorkspace(id: string, name: string): Promise<void> {
-  await updateDoc(workspaceRef(id), { name: name.trim() });
+export function renameWorkspace(id: string, name: string): void {
+  trackWrite(WORKSPACE_LABEL, updateDoc(workspaceRef(id), { name: name.trim() }));
 }
 
-export async function inviteMember(id: string, email: string): Promise<void> {
-  await updateDoc(workspaceRef(id), { invitedEmails: arrayUnion(email) });
+export function inviteMember(id: string, email: string): void {
+  trackWrite(INVITE_LABEL, updateDoc(workspaceRef(id), { invitedEmails: arrayUnion(email) }));
 }
 
-export async function removeInvite(id: string, email: string): Promise<void> {
-  await updateDoc(workspaceRef(id), { invitedEmails: arrayRemove(email) });
+export function removeInvite(id: string, email: string): void {
+  trackWrite(INVITE_LABEL, removeInviteWrite(id, email));
+}
+
+export function removeInviteWrite(id: string, email: string): Promise<void> {
+  return updateDoc(workspaceRef(id), { invitedEmails: arrayRemove(email) });
 }
 
 export interface Invitee {
@@ -124,8 +134,12 @@ export async function acceptInvite(id: string, invitee: Invitee): Promise<boolea
   });
 }
 
-export async function removeMember(id: string, uid: string): Promise<void> {
-  await updateDoc(workspaceRef(id), {
+export function removeMember(id: string, uid: string): void {
+  trackWrite(WORKSPACE_LABEL, removeMemberWrite(id, uid));
+}
+
+export function removeMemberWrite(id: string, uid: string): Promise<void> {
+  return updateDoc(workspaceRef(id), {
     [`members.${uid}`]: deleteField(),
     memberUids: arrayRemove(uid),
   });

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Unsubscribe, User } from '@react-native-firebase/auth';
+import type { User } from '@react-native-firebase/auth';
 import type { UserProfile } from '@/models/user';
-import { describeError } from '@/lib/errors';
+import { describeError, getErrorCode } from '@/lib/errors';
 import { observeAuthUser } from '@/services/auth';
 import { ensureUserProfile, observeUserProfile } from '@/services/firestore/users';
 
@@ -45,27 +45,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
-    let unsubscribe: Unsubscribe | undefined;
     setProfile(null);
-    ensureUserProfile(user)
-      .then(() => {
-        if (!active) {
-          return;
-        }
-        unsubscribe = observeUserProfile(
-          user.uid,
-          next => active && setProfile(next),
-          err => active && setError(describeError(err)),
-        );
-      })
-      .catch(err => {
-        if (active) {
-          setError(describeError(err));
-        }
-      });
+    const unsubscribe = observeUserProfile(
+      user.uid,
+      next => active && setProfile(next),
+      err => active && setError(describeError(err)),
+    );
+    ensureUserProfile(user).catch(err => {
+      console.warn(`[auth] profile check skipped: ${getErrorCode(err) ?? 'unknown'}`);
+    });
     return () => {
       active = false;
-      unsubscribe?.();
+      unsubscribe();
     };
   }, [user]);
 

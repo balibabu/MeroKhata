@@ -15,6 +15,7 @@ import {
 import { SheetsProvider } from '@/features/shell/SheetsContext';
 import { LockOverlay } from '@/features/lock/LockScreen';
 import { RootNavigator } from '@/navigation/RootNavigator';
+import { SyncMonitor } from '@/features/shell/SyncMonitor';
 
 export default function App() {
   return (
@@ -52,6 +53,7 @@ function AppShell() {
                 <ToastProvider>
                   <ConfirmProvider>
                     <RootNavigator />
+                    <SyncMonitor />
                     <LockOverlay />
                   </ConfirmProvider>
                 </ToastProvider>

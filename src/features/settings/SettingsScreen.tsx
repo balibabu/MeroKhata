@@ -5,6 +5,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { describeError } from '@/lib/errors';
 import { deleteAccount, logout } from '@/services/auth';
 import { useSheets } from '@/features/shell/SheetsContext';
+import { SyncBanner } from '@/features/shell/SyncBanner';
 import { AppLockSection } from './AppLockSection';
 import { AppearanceSection } from './AppearanceSection';
 import { ChangePasswordSection } from './ChangePasswordSection';
@@ -47,6 +48,7 @@ export function SettingsScreen() {
 
   return (
     <Screen>
+      <SyncBanner style={{ marginBottom: 12 }} />
       <AppText variant="h2">Settings</AppText>
 
       <Card

@@ -20,7 +20,7 @@ describe('retryDelayMs', () => {
 
 type Listener = { next: (value: string) => void; error: (error: unknown) => void };
 
-function setup(options: { prepare?: () => Promise<unknown> } = {}) {
+function setup() {
   const listeners: Listener[] = [];
   const unsubscribed: boolean[] = [];
   const next = jest.fn();
@@ -40,7 +40,6 @@ function setup(options: { prepare?: () => Promise<unknown> } = {}) {
       enabled: true,
       retryToken: token,
       subscribe,
-      prepare: options.prepare,
       onNext: next,
       onError: error,
       onRetry: retry,
@@ -139,26 +138,6 @@ describe('useRetryingSubscription', () => {
     harness.advance(RETRY_DELAYS_MS[0] * 10);
     expect(harness.subscribe).toHaveBeenCalledTimes(1);
     expect(harness.error).not.toHaveBeenCalled();
-  });
-
-  it('retries when the prepare step fails before the listener is even attached', async () => {
-    let rejectPrepare!: (reason: Error) => void;
-    const prepare = jest.fn(
-      () =>
-        new Promise<string>((_, reject) => {
-          rejectPrepare = reject;
-        }),
-    );
-    const harness = setup({ prepare });
-    expect(harness.subscribe).not.toHaveBeenCalled();
-    await ReactTestRenderer.act(async () => {
-      rejectPrepare(new Error('network'));
-    });
-    expect(harness.retry).toHaveBeenCalledTimes(1);
-    expect(harness.listeners).toHaveLength(0);
-    harness.advance(RETRY_DELAYS_MS[0]);
-    expect(prepare).toHaveBeenCalledTimes(2);
-    harness.unmount();
   });
 
   it('reattaches when the retry token changes', () => {

@@ -1,8 +1,8 @@
 import { deleteDoc } from '@react-native-firebase/firestore';
 import {
   deleteWorkspace,
-  removeMember,
-  removeInvite,
+  removeInviteWrite,
+  removeMemberWrite,
   workspacesWhereInvited,
   workspacesWhereMember,
 } from './workspaces';
@@ -14,14 +14,14 @@ export async function deleteUserData(identity: { uid: string; email: string }): 
     if (workspace.ownerId === identity.uid) {
       await deleteWorkspace(workspace.id);
     } else {
-      await removeMember(workspace.id, identity.uid);
+      await removeMemberWrite(workspace.id, identity.uid);
     }
   }
   const invitedTo = identity.email
     ? await workspacesWhereInvited(identity.email)
     : [];
   for (const workspace of invitedTo) {
-    await removeInvite(workspace.id, identity.email);
+    await removeInviteWrite(workspace.id, identity.email);
   }
   await deleteDoc(userRef(identity.uid));
 }
