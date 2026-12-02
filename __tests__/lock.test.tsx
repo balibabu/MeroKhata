@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { Text, TextInput } from 'react-native';
+import { Keyboard, Modal, Text, TextInput } from 'react-native';
 import { ThemeProvider } from '@/theme/ThemeContext';
 import { SheetRegistryProvider } from '@/components/ui/SheetRegistry';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -114,6 +114,7 @@ beforeEach(() => {
   });
   mockKeychain.getSupportedBiometryType.mockImplementation(async () => null);
   mockAuth.reauthenticate.mockReset();
+  jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {}).mockClear();
   mockSheet.present.mockReset();
   mockSheet.dismiss.mockReset();
 });
@@ -163,29 +164,20 @@ function pressText(renderer: ReactTestRenderer.ReactTestRenderer, label: string)
   });
 }
 
-function pinKey(renderer: ReactTestRenderer.ReactTestRenderer, label: string) {
-  return renderer.root.findAll(
-    node => isPressable(node) && node.props.accessibilityLabel === label,
-  );
-}
-
-function tapKey(renderer: ReactTestRenderer.ReactTestRenderer, digit: string) {
-  const [key] = pinKey(renderer, digit);
-  ReactTestRenderer.act(() => {
-    key.props.onPress();
-  });
-}
-
-function typePin(renderer: ReactTestRenderer.ReactTestRenderer, pin: string) {
-  for (const digit of pin) {
-    tapKey(renderer, digit);
-  }
-}
-
 function input(renderer: ReactTestRenderer.ReactTestRenderer, placeholder?: string) {
   return renderer.root.find(
     node => node.type === TextInput && (placeholder === undefined || node.props.placeholder === placeholder),
   );
+}
+
+function lockPinInput(renderer: ReactTestRenderer.ReactTestRenderer) {
+  return renderer.root.findByType(Modal).find(node => node.type === TextInput);
+}
+
+function typePin(renderer: ReactTestRenderer.ReactTestRenderer, pin: string) {
+  ReactTestRenderer.act(() => {
+    lockPinInput(renderer).props.onChangeText(pin);
+  });
 }
 
 function changeText(renderer: ReactTestRenderer.ReactTestRenderer, value: string, placeholder?: string) {
@@ -283,6 +275,18 @@ describe('AppLockProvider.unlockWithPin', () => {
 });
 
 describe('LockScreen', () => {
+  it('uses the system numeric keyboard with a masked field instead of a custom pad', async () => {
+    const harness = await renderLock();
+    const field = lockPinInput(harness.renderer);
+    expect(field.props.keyboardType).toBe('number-pad');
+    expect(field.props.maxLength).toBe(4);
+    expect(field.props.secureTextEntry).toBe(true);
+    expect(field.props.autoFocus).toBe(true);
+    expect(field.props.autoComplete).toBe('off');
+    expect(harness.renderer.root.findAll(node => isPressable(node) && node.props.accessibilityLabel === '1')).toHaveLength(0);
+    unmount(harness.renderer);
+  });
+
   it('starts locked and unlocks after the saved PIN is typed', async () => {
     const harness = await renderLock();
     expect(harness.lock().locked).toBe(true);
@@ -291,19 +295,40 @@ describe('LockScreen', () => {
     await flush();
     expect(harness.lock().locked).toBe(false);
     expect(hasText(harness.renderer, 'Enter your PIN')).toBe(false);
+    expect(Keyboard.dismiss).toHaveBeenCalled();
     unmount(harness.renderer);
   });
 
-  it('shakes on a wrong PIN, then accepts a fresh attempt instead of freezing', async () => {
+  it('clears the field and explains on a wrong PIN, then accepts a fresh attempt instead of freezing', async () => {
     const harness = await renderLock();
     typePin(harness.renderer, '0000');
     await flush();
     expect(hasText(harness.renderer, 'Incorrect PIN. Try again.')).toBe(true);
+    expect(lockPinInput(harness.renderer).props.value).toBe('');
     expect(harness.lock().locked).toBe(true);
     await wait(400);
     expect(hasText(harness.renderer, 'Incorrect PIN. Try again.')).toBe(false);
-    expect(pinKey(harness.renderer, '5')[0].props.disabled).toBe(false);
     typePin(harness.renderer, '2468');
+    await flush();
+    expect(harness.lock().locked).toBe(false);
+    unmount(harness.renderer);
+  });
+
+  it('ignores extra keystrokes while the PIN is being verified', async () => {
+    let release!: () => void;
+    const keychainGate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const originalRead = mockKeychain.getGenericPassword.getMockImplementation()!;
+    mockKeychain.getGenericPassword.mockImplementation(async (options: { service: string }) => {
+      await keychainGate;
+      return originalRead(options);
+    });
+    const harness = await renderLock();
+    typePin(harness.renderer, '2468');
+    typePin(harness.renderer, '24680000');
+    expect(lockPinInput(harness.renderer).props.value).toBe('2468');
+    release();
     await flush();
     expect(harness.lock().locked).toBe(false);
     unmount(harness.renderer);
@@ -316,7 +341,22 @@ describe('LockScreen', () => {
     await flush();
     expect(hasText(harness.renderer, "Couldn't read your saved PIN. Reset the app lock below.")).toBe(true);
     expect(hasText(harness.renderer, 'Incorrect PIN. Try again.')).toBe(false);
+    expect(lockPinInput(harness.renderer).props.value).toBe('');
     expect(harness.lock().locked).toBe(true);
+    unmount(harness.renderer);
+  });
+
+  it('does not raise the keyboard while the biometric prompt opens automatically', async () => {
+    mockKeychain.biometricEntry = true;
+    mockKeychain.getSupportedBiometryType.mockResolvedValue('Biometrics');
+    const readEntry = mockKeychain.getGenericPassword.getMockImplementation()!;
+    mockKeychain.getGenericPassword.mockImplementation(async (options: { service: string }) =>
+      options.service === BIOMETRIC_SERVICE ? false : readEntry(options),
+    );
+    const harness = await renderLock();
+    await flush();
+    expect(hasText(harness.renderer, 'Use biometrics')).toBe(true);
+    expect(lockPinInput(harness.renderer).props.autoFocus).toBe(false);
     unmount(harness.renderer);
   });
 
@@ -402,7 +442,7 @@ describe('SetPinSheet', () => {
     expect(field.props.secureTextEntry).toBe(true);
     expect(field.props.autoFocus).toBe(true);
     expect(field.props.autoComplete).toBe('off');
-    expect(pinKey(renderer, '1')).toHaveLength(0);
+    expect(renderer.root.findAll(node => isPressable(node) && node.props.accessibilityLabel === '1')).toHaveLength(0);
     expect(hasText(renderer, 'Set a PIN')).toBe(true);
     expect(onComplete).not.toHaveBeenCalled();
     unmount(renderer);

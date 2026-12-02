@@ -45,7 +45,6 @@ export function EditProfileSheet() {
   return (
     <Sheet name={SHEET_NAMES.editProfile} title="Edit profile">
       <Input
-        sheet
         label="Full name"
         value={name}
         onChangeText={setName}

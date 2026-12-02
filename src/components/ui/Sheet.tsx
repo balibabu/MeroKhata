@@ -11,6 +11,7 @@ import { Pressable, View, type StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { AppText } from './AppText';
+import { SheetInputProvider } from './SheetInputContext';
 import { useSheetRegistry } from './SheetRegistry';
 import { SHEET_KEYBOARD_INPUT_MODE, useSheetBottomPadding } from './sheetInsets';
 
@@ -86,23 +87,25 @@ export function Sheet({
         borderTopRightRadius: theme.radius.sheet,
       }}
     >
-      {scroll ? (
-        <BottomSheetScrollView
-          contentContainerStyle={contentStyle}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          {children}
-          {footer}
-        </BottomSheetScrollView>
-      ) : (
-        <BottomSheetView style={contentStyle}>
-          {header}
-          {children}
-          {footer}
-        </BottomSheetView>
-      )}
+      <SheetInputProvider>
+        {scroll ? (
+          <BottomSheetScrollView
+            contentContainerStyle={contentStyle}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {header}
+            {children}
+            {footer}
+          </BottomSheetScrollView>
+        ) : (
+          <BottomSheetView style={contentStyle}>
+            {header}
+            {children}
+            {footer}
+          </BottomSheetView>
+        )}
+      </SheetInputProvider>
     </BottomSheetModal>
   );
 }

@@ -56,7 +56,7 @@ export function WorkspaceScreen() {
     <Screen>
       <AppText variant="h2">Pick a workspace</AppText>
       <AppText variant="body" color="muted" style={{ marginTop: 6 }}>
-        Each workspace keeps its own entries and members.
+        Tap a workspace to open it. Use its menu to rename it, manage members or delete it.
       </AppText>
 
       <View style={{ marginTop: 16, gap: 12 }}>

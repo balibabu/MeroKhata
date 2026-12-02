@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Pressable,
-  View,
+  ScrollView,
   type ViewStyle,
 } from 'react-native';
 import Reanimated, { useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -15,8 +16,8 @@ import { useAppLock, type PinAttempt } from '@/state/AppLockProvider';
 import { reauthenticate } from '@/services/auth';
 import { describeError } from '@/lib/errors';
 import { useSheets } from '@/features/shell/SheetsContext';
-import { PIN_LENGTH, isCompletePin, onlyDigits } from './pin';
-import { PinDots, PinPad } from './PinPad';
+import { isCompletePin } from './pin';
+import { PinField } from './PinField';
 
 const SHAKE_RESET_MS = 350;
 
@@ -64,33 +65,27 @@ function LockScreen({ onReset }: { onReset: (password: string) => Promise<void> 
   const { settings, biometricsAvailable, unlockWithPin, unlockBiometrically } = useAppLock();
   const [pin, setPin] = useState('');
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [busy, setBusy] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [password, setPassword] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const pinRef = useRef('');
   const busyRef = useRef(false);
   const biometricPrompted = useRef(false);
   const shake = useSharedValue(0);
+  const biometricReady = settings.biometrics && biometricsAvailable;
 
   useEffect(() => {
-    if (!settings.biometrics || !biometricsAvailable || biometricPrompted.current) {
+    if (!biometricReady || biometricPrompted.current) {
       return;
     }
     biometricPrompted.current = true;
     unlockBiometrically();
-  }, [settings.biometrics, biometricsAvailable, unlockBiometrically]);
-
-  const clearPin = () => {
-    pinRef.current = '';
-    setPin('');
-  };
+  }, [biometricReady, unlockBiometrically]);
 
   const fail = (kind: Failure) => {
     setFailure(kind);
+    setPin('');
     if (kind === 'unreadable') {
-      clearPin();
       return;
     }
     shake.value = withSequence(
@@ -99,53 +94,39 @@ function LockScreen({ onReset }: { onReset: (password: string) => Promise<void> 
       withTiming(-4, { duration: 60 }),
       withTiming(0, { duration: 60 }),
     );
-    setTimeout(() => {
-      clearPin();
-      setFailure(null);
-    }, SHAKE_RESET_MS);
+    setTimeout(() => setFailure(null), SHAKE_RESET_MS);
   };
 
   const submitPin = async (candidate: string) => {
     try {
       const attempt = await unlockWithPin(candidate);
-      if (attempt !== 'unlocked') {
+      if (attempt === 'unlocked') {
+        Keyboard.dismiss();
+      } else {
         fail(attempt);
       }
     } catch {
       fail('unreadable');
     } finally {
       busyRef.current = false;
-      setBusy(false);
     }
   };
 
-  const pushDigit = (digit: string) => {
-    if (busyRef.current || pinRef.current.length >= PIN_LENGTH) {
-      return;
-    }
-    const next = onlyDigits(`${pinRef.current}${digit}`).slice(0, PIN_LENGTH);
-    pinRef.current = next;
-    setPin(next);
-    setFailure(null);
-    if (!isCompletePin(next)) {
-      return;
-    }
-    busyRef.current = true;
-    setBusy(true);
-    void submitPin(next);
-  };
-
-  const backspace = () => {
+  const handlePinChange = (digits: string) => {
     if (busyRef.current) {
       return;
     }
-    const next = pinRef.current.slice(0, -1);
-    pinRef.current = next;
-    setPin(next);
+    setFailure(null);
+    setPin(digits);
+    if (!isCompletePin(digits)) {
+      return;
+    }
+    busyRef.current = true;
+    void submitPin(digits);
   };
 
   const openRecovery = () => {
-    clearPin();
+    setPin('');
     setFailure(null);
     setPassword('');
     setRecoveryError(null);
@@ -167,68 +148,76 @@ function LockScreen({ onReset }: { onReset: (password: string) => Promise<void> 
   const containerStyle: ViewStyle = {
     flex: 1,
     backgroundColor: theme.colors.bg,
+  };
+
+  const contentStyle: ViewStyle = {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: recovering ? 'flex-start' : 'center',
     paddingHorizontal: 24,
-    paddingTop: recovering ? insets.top + 48 : insets.top,
-    paddingBottom: insets.bottom,
+    paddingTop: insets.top + (recovering ? 48 : 24),
+    paddingBottom: insets.bottom + 24,
   };
 
   return (
     <Modal visible transparent={false} animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
-      <KeyboardAvoidingView
-        behavior={KEYBOARD_AVOID_BEHAVIOR}
-        style={containerStyle}
-      >
-        {recovering ? (
-          <RecoveryForm
-            password={password}
-            onPasswordChange={setPassword}
-            error={recoveryError}
-            busy={recoveryBusy}
-            onSubmit={submitRecovery}
-            onBack={() => setRecovering(false)}
-          />
-        ) : (
-          <>
-            <Logo size={56} />
-            <AppText variant="h2">Enter your PIN</AppText>
-            <AppText variant="label" color="muted" style={{ marginTop: 4 }}>
-              {settings.biometrics && biometricsAvailable
-                ? 'Use your fingerprint or enter your PIN'
-                : 'Enter your 4-digit PIN to unlock'}
-            </AppText>
-            <Reanimated.View style={{ transform: [{ translateX: shake }] }}>
-              <PinDots count={pin.length} error={failure === 'wrong'} />
-            </Reanimated.View>
-            <View style={{ minHeight: 20, justifyContent: 'center', alignItems: 'center' }}>
-              {failure ? (
-                <AppText variant="label" color="expense" align="center">
-                  {failureMessages[failure]}
-                </AppText>
+      <KeyboardAvoidingView behavior={KEYBOARD_AVOID_BEHAVIOR} style={containerStyle}>
+        <ScrollView
+          contentContainerStyle={contentStyle}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          {recovering ? (
+            <RecoveryForm
+              password={password}
+              onPasswordChange={setPassword}
+              error={recoveryError}
+              busy={recoveryBusy}
+              onSubmit={submitRecovery}
+              onBack={() => setRecovering(false)}
+            />
+          ) : (
+            <>
+              <Logo size={56} />
+              <AppText variant="h2">Enter your PIN</AppText>
+              <AppText variant="label" color="muted" align="center" style={{ marginTop: 4 }}>
+                {biometricReady
+                  ? 'Use your fingerprint or enter your PIN'
+                  : 'Enter your 4-digit PIN to unlock'}
+              </AppText>
+              <Reanimated.View
+                style={{ transform: [{ translateX: shake }], alignSelf: 'stretch', marginTop: 24 }}
+              >
+                <PinField
+                  value={pin}
+                  onValueChange={handlePinChange}
+                  autoFocus={!biometricReady}
+                  error={failure ? failureMessages[failure] : null}
+                  accessibilityHint="Enter your 4-digit PIN to unlock"
+                />
+              </Reanimated.View>
+              {biometricReady ? (
+                <Button
+                  label="Use biometrics"
+                  variant="ghost"
+                  icon="fingerprint"
+                  onPress={unlockBiometrically}
+                  style={{ marginTop: 28, alignSelf: 'stretch' }}
+                />
               ) : null}
-            </View>
-            <PinPad onDigit={pushDigit} onBackspace={backspace} disabled={busy} />
-            {settings.biometrics && biometricsAvailable ? (
-              <Button
-                label="Use biometrics"
-                variant="ghost"
-                icon="fingerprint"
-                onPress={unlockBiometrically}
-                style={{ marginTop: 28, alignSelf: 'stretch' }}
-              />
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Forgot PIN"
-              onPress={openRecovery}
-              hitSlop={8}
-              style={({ pressed }) => ({ marginTop: 20, opacity: pressed ? 0.7 : 1 })}
-            >
-              <AppText variant="body" color="accent">Forgot PIN? Sign in again</AppText>
-            </Pressable>
-          </>
-        )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Forgot PIN"
+                onPress={openRecovery}
+                hitSlop={8}
+                style={({ pressed }) => ({ marginTop: 20, opacity: pressed ? 0.7 : 1 })}
+              >
+                <AppText variant="body" color="accent">Forgot PIN? Sign in again</AppText>
+              </Pressable>
+            </>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );

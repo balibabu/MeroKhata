@@ -14,6 +14,7 @@ import { fontFamily } from '@/theme/typography';
 import { useTheme } from '@/theme/ThemeContext';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
+import { useInsideSheet } from './SheetInputContext';
 
 export interface InputProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -42,10 +43,11 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
   ref,
 ) {
   const theme = useTheme();
+  const insideSheet = useInsideSheet();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const hidden = secureTextEntry && !revealed;
-  const Component = (sheet ? BottomSheetTextInput : TextInput) as ComponentType<
+  const Component = (sheet || insideSheet ? BottomSheetTextInput : TextInput) as ComponentType<
     TextInputProps & { ref?: Ref<unknown> }
   >;
   const borderColor = error

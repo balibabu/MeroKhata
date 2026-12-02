@@ -29,9 +29,12 @@ export function WorkspaceCard({ workspace, active, onOpen }: WorkspaceCardProps)
     >
       <EmojiBadge emoji={workspace.emoji} color={theme.colors.accent} size={34} radius={12} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText variant="bodyStrong" numberOfLines={1}>
-          {workspace.name}
-        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <AppText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {workspace.name}
+          </AppText>
+          {active ? <Icon name="check" size={16} color="accent" /> : null}
+        </View>
         <AppText variant="label" color="muted" numberOfLines={1}>
           {describeMembers(workspace)}
         </AppText>
@@ -42,10 +45,20 @@ export function WorkspaceCard({ workspace, active, onOpen }: WorkspaceCardProps)
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Options for ${workspace.name}`}
-        hitSlop={10}
+        accessibilityHint="Rename, members, delete or leave"
+        hitSlop={8}
         onPress={() => openWorkspaceMenu(workspace)}
+        style={({ pressed }) => ({
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.colors.accentSoft,
+          opacity: pressed ? 0.7 : 1,
+        })}
       >
-        <Icon name={active ? 'check' : 'more'} size={20} color={theme.colors.accent} />
+        <Icon name="more" size={20} color="accent" />
       </Pressable>
     </Card>
   );

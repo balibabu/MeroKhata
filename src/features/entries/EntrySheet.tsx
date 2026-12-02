@@ -160,7 +160,6 @@ export function EntrySheet() {
         ))}
       </ScrollView>
       <Input
-        sheet
         placeholder="Note (optional)"
         value={note}
         onChangeText={setNote}

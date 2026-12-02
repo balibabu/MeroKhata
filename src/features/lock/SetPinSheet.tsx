@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useBottomSheetModal } from '@gorhom/bottom-sheet';
-import { AppText, Button, Input, Sheet } from '@/components';
+import { AppText, Button, Sheet } from '@/components';
 import { SHEET_NAMES, useSheets } from '@/features/shell/SheetsContext';
-import { PIN_LENGTH, isCompletePin, onlyDigits } from './pin';
+import { isCompletePin } from './pin';
+import { PinField } from './PinField';
 
 const MISMATCH_RESET_MS = 400;
 
@@ -20,8 +21,7 @@ export function SetPinSheet() {
     setMismatch(false);
   }, [pinSetup]);
 
-  const handleChange = (text: string) => {
-    const digits = onlyDigits(text).slice(0, PIN_LENGTH);
+  const handleChange = (digits: string) => {
     setValue(digits);
     if (!isCompletePin(digits)) {
       return;
@@ -48,27 +48,12 @@ export function SetPinSheet() {
       <AppText variant="label" color="muted" align="center">
         {confirming ? 'Enter the same PIN once more.' : 'Choose a 4-digit PIN to protect MeroKhata.'}
       </AppText>
-      <Input
-        sheet
+      <PinField
         value={value}
-        onChangeText={handleChange}
-        keyboardType="number-pad"
-        maxLength={PIN_LENGTH}
-        secureTextEntry
-        autoComplete="off"
-        importantForAutofill="no"
+        onValueChange={handleChange}
         autoFocus
         error={mismatch ? 'PINs did not match. Try again.' : null}
-        accessibilityLabel="PIN"
         accessibilityHint={confirming ? 'Repeat the 4-digit PIN' : 'Enter a 4-digit PIN'}
-        inputStyle={{
-          textAlign: 'center',
-          fontSize: 28,
-          fontWeight: '600',
-          letterSpacing: 14,
-          height: 56,
-          paddingVertical: 0,
-        }}
       />
       <Button label="Cancel" variant="ghost" onPress={() => dismiss(SHEET_NAMES.setPin)} />
     </Sheet>

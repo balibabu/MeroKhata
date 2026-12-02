@@ -9,7 +9,6 @@ import { CategoryBreakdown } from '@/features/dashboard/CategoryBreakdown';
 import { StatTiles } from '@/features/dashboard/StatTiles';
 import { Segment } from '@/components/ui/Segment';
 import { Chip } from '@/components/ui/Chip';
-import { PinDots } from '@/features/lock/PinPad';
 import { summarize } from '@/utils/aggregate';
 
 const now = new Date(2026, 10, 15, 14, 30);
@@ -59,14 +58,6 @@ describe('Chip', () => {
   it('renders the emoji and label', () => {
     const renderer = render(<Chip label="Food" emoji="🍜" selected onPress={() => {}} />);
     expect(texts(renderer.root)).toEqual(['🍜', 'Food']);
-  });
-});
-
-describe('PinDots', () => {
-  it('renders four dots', () => {
-    const renderer = render(<PinDots count={2} />);
-    const dots = renderer.root.findAll(instance => typeof instance.type === 'string' && instance.props.style?.width === 14);
-    expect(dots).toHaveLength(4);
   });
 });
 
