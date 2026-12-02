@@ -5,10 +5,13 @@ import {
   dayKey,
   daysBetween,
   endOfDay,
+  endOfMonth,
   monthKey,
   monthNames,
   startOfDay,
   startOfMonth,
+  startOfWeek,
+  startOfYear,
   weekdayNames,
 } from '@/lib/dates';
 
@@ -27,16 +30,11 @@ export function getPeriodRange(
   const today = startOfDay(now);
   switch (key) {
     case 'week':
-      return { key, start: addDays(today, -6), end: now, label: 'this week' };
+      return { key, start: startOfWeek(today), end: now, label: 'this week' };
     case 'month':
-      return { key, start: addDays(today, -29), end: now, label: 'last 30 days' };
+      return { key, start: startOfMonth(today), end: now, label: 'this month' };
     case 'year':
-      return {
-        key,
-        start: startOfMonth(addMonths(today, -11)),
-        end: now,
-        label: 'last 12 months',
-      };
+      return { key, start: startOfYear(today), end: now, label: 'this year' };
     case 'all':
       return {
         key,
@@ -55,6 +53,8 @@ export interface Bucket {
 }
 
 const MAX_ALL_BUCKETS = 8;
+const WEEK_DAYS = 7;
+const MONTHS = 12;
 
 export function getBuckets(
   period: PeriodKey,
@@ -65,8 +65,9 @@ export function getBuckets(
   const buckets: Bucket[] = [];
 
   if (period === 'week') {
-    for (let i = 6; i >= 0; i--) {
-      const start = addDays(today, -i);
+    const weekStart = startOfWeek(today);
+    for (let offset = 0; offset < WEEK_DAYS; offset++) {
+      const start = addDays(weekStart, offset);
       buckets.push({
         key: dayKey(start),
         label: weekdayNames[start.getDay()],
@@ -78,33 +79,34 @@ export function getBuckets(
   }
 
   if (period === 'month') {
-    for (let i = 4; i >= 0; i--) {
-      const end = addDays(today, -i * 6 + 1);
-      const start = addDays(end, -6);
-      const labelDate = addDays(end, -1);
+    const monthStart = startOfMonth(today);
+    const monthEnd = endOfMonth(today);
+    const days = daysBetween(monthStart, monthEnd);
+    for (let day = 1; day <= days; day += WEEK_DAYS) {
+      const start = addDays(monthStart, day - 1);
+      const weekEnd = addDays(start, WEEK_DAYS);
       buckets.push({
         key: dayKey(start),
-        label: `${labelDate.getDate()} ${monthNames[labelDate.getMonth()]}`,
+        label: `${start.getDate()} ${monthNames[start.getMonth()]}`,
         start,
-        end,
+        end: weekEnd < monthEnd ? weekEnd : monthEnd,
       });
     }
     return buckets;
   }
 
   if (period === 'year') {
-    const thisMonth = startOfMonth(today);
-    for (let i = 11; i >= 0; i--) {
-      const start = startOfMonth(addMonths(thisMonth, -i));
-      const end = startOfMonth(addMonths(start, 1));
-      const isJanuary = start.getMonth() === 0;
+    const yearStart = startOfYear(today);
+    for (let month = 0; month < MONTHS; month++) {
+      const start = addMonths(yearStart, month);
+      const isJanuary = month === 0;
       buckets.push({
         key: monthKey(start),
         label: isJanuary
           ? `${monthNames[0]} ’${String(start.getFullYear()).slice(-2)}`
-          : monthNames[start.getMonth()],
+          : monthNames[month],
         start,
-        end,
+        end: endOfMonth(start),
       });
     }
     return buckets;

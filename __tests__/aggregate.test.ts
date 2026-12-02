@@ -53,11 +53,35 @@ describe('summarize', () => {
     expect(summary.isEmpty).toBe(false);
   });
 
-  it('excludes entries outside the period', () => {
+  it('excludes entries outside the calendar week', () => {
     const week = summarize(entries, 'week', now);
-    expect(week.count).toBe(4);
-    expect(week.income).toBe(200);
-    expect(week.expense).toBe(60);
+    expect(week.count).toBe(1);
+    expect(week.income).toBe(0);
+    expect(week.expense).toBe(12);
+    expect(week.days).toBe(1);
+  });
+
+  it('excludes entries from other months', () => {
+    const month = summarize(entries, 'month', now);
+    expect(month.count).toBe(5);
+    expect(month.expense).toBe(60);
+    expect(month.days).toBe(15);
+  });
+
+  it('only counts the current calendar year', () => {
+    const summary = summarize(
+      [
+        makeEntry('old', 'expense', 100, 'Food', 'Last year', new Date(2025, 11, 31, 23, 59)),
+        makeEntry('new', 'expense', 40, 'Food', 'This year', new Date(2026, 0, 1)),
+      ],
+      'year',
+      new Date(2026, 0, 1, 10),
+    );
+    expect(summary.count).toBe(1);
+    expect(summary.expense).toBe(40);
+    expect(summary.days).toBe(1);
+    expect(summary.buckets[0].expense).toBe(40);
+    expect(summary.buckets[11].expense).toBe(0);
   });
 
   it('uses the earliest entry as the anchor for all time', () => {
@@ -70,8 +94,8 @@ describe('summarize', () => {
   });
 
   it('averages daily expense over the elapsed days', () => {
-    expect(summarize(entries, 'month', now).avgDailyExpense).toBe(2);
-    expect(summarize(entries, 'week', now).avgDailyExpense).toBe(8.57);
+    expect(summarize(entries, 'month', now).avgDailyExpense).toBe(4);
+    expect(summarize(entries, 'week', now).avgDailyExpense).toBe(12);
     expect(summarize(entries, 'all', now).avgDailyExpense).toBe(16.96);
   });
 
@@ -84,14 +108,22 @@ describe('summarize', () => {
     expect(categories[2].share).toBe(0.2);
   });
 
-  it('maps totals into buckets', () => {
-    const { buckets } = summarize(entries, 'week', now);
-    expect(buckets).toHaveLength(7);
-    expect(buckets[6].expense).toBe(12);
-    expect(buckets[5].expense).toBe(18);
-    expect(buckets[4].expense).toBe(30);
+  it('maps totals into weekly buckets of the month', () => {
+    const { buckets } = summarize(entries, 'month', now);
+    expect(buckets.map(bucket => bucket.label)).toEqual([
+      '1 Nov',
+      '8 Nov',
+      '15 Nov',
+      '22 Nov',
+      '29 Nov',
+    ]);
+    expect(buckets[0].income).toBe(2800);
+    expect(buckets[0].expense).toBe(0);
     expect(buckets[1].income).toBe(200);
-    expect(buckets[1].expense).toBe(0);
+    expect(buckets[1].expense).toBe(48);
+    expect(buckets[2].expense).toBe(12);
+    expect(buckets[3].income + buckets[3].expense).toBe(0);
+    expect(buckets[4].income + buckets[4].expense).toBe(0);
   });
 
   it('returns an empty summary without entries', () => {

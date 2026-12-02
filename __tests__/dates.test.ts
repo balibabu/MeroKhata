@@ -3,6 +3,7 @@ import {
   addMonths,
   dayKey,
   daysBetween,
+  endOfMonth,
   formatDayHeading,
   formatLongDate,
   formatShortDate,
@@ -11,6 +12,8 @@ import {
   monthKey,
   startOfDay,
   startOfMonth,
+  startOfWeek,
+  startOfYear,
 } from '@/lib/dates';
 
 const now = new Date(2026, 10, 15, 14, 30);
@@ -33,6 +36,28 @@ describe('addDays / addMonths', () => {
   it('adds months without day overflow', () => {
     expect(dayKey(addMonths(new Date(2026, 0, 31), 1))).toBe('2026-02-01');
     expect(monthKey(addMonths(startOfMonth(now), -11))).toBe('2025-12');
+  });
+
+  it('ends a month on the first day of the next one', () => {
+    expect(dayKey(endOfMonth(new Date(2026, 1, 10)))).toBe('2026-03-01');
+    expect(dayKey(endOfMonth(new Date(2028, 1, 10)))).toBe('2028-03-01');
+    expect(endOfMonth(now).getHours()).toBe(0);
+  });
+});
+
+describe('startOfWeek / startOfYear', () => {
+  it('returns the Sunday of the current week at midnight', () => {
+    expect(dayKey(startOfWeek(now))).toBe('2026-11-15');
+    expect(dayKey(startOfWeek(new Date(2026, 10, 16, 9)))).toBe('2026-11-15');
+    expect(dayKey(startOfWeek(new Date(2026, 10, 21, 23, 59)))).toBe('2026-11-15');
+    expect(dayKey(startOfWeek(new Date(2026, 10, 22, 0, 0)))).toBe('2026-11-22');
+    expect(startOfWeek(now).getHours()).toBe(0);
+  });
+
+  it('returns the first of January for the year', () => {
+    expect(dayKey(startOfYear(now))).toBe('2026-01-01');
+    expect(dayKey(startOfYear(new Date(2025, 11, 31, 23, 59)))).toBe('2025-01-01');
+    expect(startOfYear(now).getDay()).toBe(4);
   });
 });
 

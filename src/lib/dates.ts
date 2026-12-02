@@ -46,6 +46,18 @@ export function addMonths(date: Date, months: number): Date {
   return result;
 }
 
+export function endOfMonth(date: Date): Date {
+  return startOfDay(addMonths(date, 1));
+}
+
+export function startOfWeek(date: Date): Date {
+  return startOfDay(addDays(date, -date.getDay()));
+}
+
+export function startOfYear(date: Date): Date {
+  return new Date(date.getFullYear(), 0, 1);
+}
+
 export function daysInMonth(year: number, monthIndex: number): number {
   return new Date(year, monthIndex + 1, 0).getDate();
 }

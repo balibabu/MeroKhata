@@ -96,7 +96,7 @@ describe('dashboard pieces', () => {
   it('shows the net balance and insight in the hero', () => {
     const renderer = render(<BalanceHero summary={summary} currency="NPR" />);
     const all = texts(renderer.root).join('|');
-    expect(all).toContain('Net balance, last 30 days');
+    expect(all).toContain('Net balance, this month');
     expect(all).toContain('Rs.2,350');
     expect(all).toContain('You kept 84% of your income');
   });
@@ -122,7 +122,7 @@ describe('dashboard pieces', () => {
     const renderer = render(<StatTiles summary={summary} currency="NPR" />);
     const all = texts(renderer.root);
     expect(all).toContain('Avg per day');
-    expect(all).toContain('Rs.15');
+    expect(all).toContain('Rs.30');
     expect(all).toContain('🍜 Food');
     expect(all).toContain('2');
   });

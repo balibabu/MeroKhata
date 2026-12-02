@@ -176,6 +176,10 @@ workspaces/{id}/entries/{entryId}    type, amount, category, note, date, created
 
 `stats` on the workspace document is maintained with atomic increments on every entry write so the workspace list can show balances without reading all entries. Members are invited by email; the invitee accepts from the Workspace tab. Every workspace card has a ⋮ button that opens its menu: rename (owner), members, and delete (owner) or leave. Deleting asks for the account password, re-authenticates with Firebase and only then deletes the entries in batches followed by the workspace document; a wrong password keeps the prompt open with an inline error.
 
+## Dashboard periods
+
+The Week / Month / Year switch selects the **current calendar period**, not a rolling window. Week runs Sunday to Saturday (the same first weekday as the date picker), Month is the 1st to the end of the month and Year is January to December. Totals only count entries dated up to now, "Avg per day" divides by the days elapsed so far, and the chart buckets are the days of the week, the weeks of the month (1–7, 8–14, …) and the months of the year. All keeps every entry from the earliest one (or the last 90 days without one) to now, split into at most eight buckets.
+
 ## App lock
 
 Settings → App lock asks for a 4-digit PIN (the system numeric keyboard, masked field, entered twice) that is stored in the Android Keystore through `react-native-keychain`. When enabled, the app locks every time it goes to the background; the lock screen uses the same masked field with the system keyboard (`PinField`), auto-focused unless a biometric prompt is about to open on its own. If the device has biometrics, an optional fingerprint/face unlock stores a second Keychain entry protected by the biometric key.
