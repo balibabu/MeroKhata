@@ -15,6 +15,7 @@ import {
 const mockInsets = { top: 48, right: 0, bottom: 48, left: 0 };
 const mockKeyboardListeners: Record<string, () => void> = {};
 let mockLastModalProps: Record<string, unknown> = {};
+let mockDismiss: jest.Mock = jest.fn();
 
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
@@ -37,7 +38,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
     BottomSheetView: ({ style, children }: Record<string, unknown>) =>
       createElement(NativeView, { testID: 'sheet-view', style }, children),
     BottomSheetTextInput: TextInput,
-    useBottomSheetModal: () => ({ dismiss: jest.fn() }),
+    useBottomSheetModal: () => ({ dismiss: mockDismiss }),
   };
 });
 
@@ -53,6 +54,7 @@ beforeEach(() => {
   for (const key of Object.keys(mockKeyboardListeners)) {
     delete mockKeyboardListeners[key];
   }
+  mockDismiss = jest.fn();
   jest.spyOn(Keyboard, 'addListener').mockImplementation((type, listener) => {
     mockKeyboardListeners[type] = listener as () => void;
     return { remove: jest.fn() } as unknown as ReturnType<typeof Keyboard.addListener>;
@@ -77,6 +79,16 @@ function emitKeyboard(type: string) {
   ReactTestRenderer.act(() => {
     mockKeyboardListeners[type]?.();
   });
+}
+
+function closeButton(renderer: ReactTestRenderer.ReactTestRenderer) {
+  return renderer.root.findAll(node => {
+    const type = node.type as { displayName?: string; name?: string };
+    if (typeof type === 'string') {
+      return false;
+    }
+    return (type.displayName ?? type.name) === 'Pressable' && node.props.accessibilityLabel === 'Close';
+  })[0];
 }
 
 describe('sheetBottomPadding', () => {
@@ -146,7 +158,8 @@ describe('Sheet under edge-to-edge', () => {
     );
     const scroll = renderer.root.findByProps({ testID: 'sheet-scroll' });
     const texts = scroll.findAll(node => node.type === Text).map(node => String(node.props.children));
-    expect(texts).toEqual(['Title', 'Cancel', 'Body']);
+    expect(texts).toEqual(['Title', 'Body']);
+    expect(closeButton(renderer)).toBeTruthy();
     expect(scroll.props.style.paddingTop).toBe(22);
     const modal = renderer.root.findByProps({ testID: 'sheet-modal' });
     expect(modal.findAll(node => node.type === Text && node.props.children === 'Title')).toHaveLength(1);
@@ -163,14 +176,15 @@ describe('Sheet under edge-to-edge', () => {
     );
     const view = renderer.root.findByProps({ testID: 'sheet-view' });
     const texts = view.findAll(node => node.type === Text).map(node => String(node.props.children));
-    expect(texts).toEqual(['Title', 'Cancel', 'Body']);
+    expect(texts).toEqual(['Title', 'Body']);
+    expect(closeButton(renderer)).toBeTruthy();
     unmount(renderer);
   });
 
   it('renders no header when there is nothing to show and still pads the top', () => {
     const renderer = render(
       hosts(
-        <Sheet name="test" cancelLabel={null}>
+        <Sheet name="test" dismissible={false}>
           <Text>Body</Text>
         </Sheet>,
       ),
@@ -178,7 +192,25 @@ describe('Sheet under edge-to-edge', () => {
     const scroll = renderer.root.findByProps({ testID: 'sheet-scroll' });
     const texts = scroll.findAll(node => node.type === Text).map(node => String(node.props.children));
     expect(texts).toEqual(['Body']);
+    expect(closeButton(renderer)).toBeUndefined();
     expect(scroll.props.style.paddingTop).toBe(22);
+    unmount(renderer);
+  });
+
+  it('closes through the header cross instead of a cancel label', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test" title="Title">
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    ReactTestRenderer.act(() => {
+      closeButton(renderer)?.props.onPress();
+    });
+    expect(mockDismiss).toHaveBeenCalledTimes(1);
+    expect(mockDismiss).toHaveBeenCalledWith('test');
+    expect(renderer.root.findAll(node => node.type === Text && node.props.children === 'Cancel')).toHaveLength(0);
     unmount(renderer);
   });
 
@@ -197,6 +229,47 @@ describe('Sheet under edge-to-edge', () => {
     expect(padding()).toBe(SHEET_BOTTOM_PADDING);
     emitKeyboard('keyboardDidHide');
     expect(padding()).toBe(mockInsets.bottom + SHEET_BOTTOM_PADDING);
+    unmount(renderer);
+  });
+});
+
+describe('Sheet stacking and gestures', () => {
+  it('stacks a sheet on top of the one below instead of swapping them out', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test">
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    expect(mockLastModalProps.stackBehavior).toBe('push');
+    unmount(renderer);
+  });
+
+  it('only starts the sheet drag from vertical movement so horizontal rows keep their swipes', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test">
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    expect(mockLastModalProps.activeOffsetY).toEqual([-10, 10]);
+    expect(mockLastModalProps.failOffsetX).toEqual([-10, 10]);
+    expect(mockLastModalProps.activeOffsetX).toBeUndefined();
+    expect(mockLastModalProps.failOffsetY).toBeUndefined();
+    unmount(renderer);
+  });
+
+  it('follows the keyboard by default and lets input-free sheets opt out', () => {
+    const renderer = render(
+      hosts(
+        <Sheet name="test" keyboardBehavior="extend">
+          <Text>Body</Text>
+        </Sheet>,
+      ),
+    );
+    expect(mockLastModalProps.keyboardBehavior).toBe('extend');
     unmount(renderer);
   });
 });
@@ -220,6 +293,7 @@ describe('ConfirmSheet under edge-to-edge', () => {
     });
     expect(mockLastModalProps.topInset).toBe(mockInsets.top);
     expect(mockLastModalProps.keyboardBehavior).toBe('interactive');
+    expect(mockLastModalProps.stackBehavior).toBe('push');
     const content = renderer.root.findAll(
       node => node.type === View && node.props.style?.paddingTop === 26,
     );

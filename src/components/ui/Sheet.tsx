@@ -6,25 +6,31 @@ import {
   BottomSheetTextInput,
   BottomSheetView,
   useBottomSheetModal,
+  type BottomSheetProps,
 } from '@gorhom/bottom-sheet';
 import { Pressable, View, type StyleProp, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { AppText } from './AppText';
+import { IconButton } from './IconButton';
 import { SheetInputProvider } from './SheetInputContext';
 import { useSheetRegistry } from './SheetRegistry';
 import { SHEET_KEYBOARD_INPUT_MODE, useSheetBottomPadding } from './sheetInsets';
 
 export { BottomSheetModalProvider, BottomSheetTextInput };
 
+const PAN_ACTIVE_OFFSET_Y: [number, number] = [-10, 10];
+const PAN_FAIL_OFFSET_X: [number, number] = [-10, 10];
+
 interface SheetProps {
   name: string;
   title?: string;
   actionLabel?: string;
   onAction?: () => void;
-  cancelLabel?: string | null;
+  dismissible?: boolean;
   snapPoints?: Array<string | number>;
   scroll?: boolean;
+  keyboardBehavior?: BottomSheetProps['keyboardBehavior'];
   onDismiss?: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -35,9 +41,10 @@ export function Sheet({
   title,
   actionLabel,
   onAction,
-  cancelLabel = 'Cancel',
+  dismissible = true,
   snapPoints,
   scroll = true,
+  keyboardBehavior = 'interactive',
   onDismiss,
   children,
   footer,
@@ -61,10 +68,9 @@ export function Sheet({
   const header = (
     <SheetHeader
       title={title}
-      cancelLabel={cancelLabel}
       actionLabel={actionLabel}
-      onCancel={() => dismiss(name)}
       onAction={onAction}
+      onClose={dismissible ? () => dismiss(name) : undefined}
     />
   );
 
@@ -72,14 +78,17 @@ export function Sheet({
     <BottomSheetModal
       ref={ref}
       name={name}
+      stackBehavior="push"
       onDismiss={onDismiss}
       snapPoints={snapPoints}
       enableDynamicSizing={!snapPoints}
       enablePanDownToClose
       topInset={insets.top}
-      keyboardBehavior="interactive"
+      keyboardBehavior={keyboardBehavior}
       keyboardBlurBehavior="restore"
       android_keyboardInputMode={SHEET_KEYBOARD_INPUT_MODE}
+      activeOffsetY={PAN_ACTIVE_OFFSET_Y}
+      failOffsetX={PAN_FAIL_OFFSET_X}
       handleComponent={null}
       backgroundStyle={{
         backgroundColor: theme.colors.bg,
@@ -112,18 +121,16 @@ export function Sheet({
 
 function SheetHeader({
   title,
-  cancelLabel,
   actionLabel,
-  onCancel,
   onAction,
+  onClose,
 }: {
   title?: string;
-  cancelLabel?: string | null;
   actionLabel?: string;
-  onCancel: () => void;
   onAction?: () => void;
+  onClose?: () => void;
 }) {
-  if (!title && !actionLabel && !cancelLabel) {
+  if (!title && !actionLabel && !onClose) {
     return null;
   }
   return (
@@ -132,6 +139,7 @@ function SheetHeader({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: 12,
       }}
     >
       <AppText variant="h2" style={{ flex: 1 }}>
@@ -143,12 +151,8 @@ function SheetHeader({
             {actionLabel}
           </AppText>
         </Pressable>
-      ) : cancelLabel ? (
-        <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button">
-          <AppText variant="body" color="muted">
-            {cancelLabel}
-          </AppText>
-        </Pressable>
+      ) : onClose ? (
+        <IconButton icon="close" label="Close" onPress={onClose} />
       ) : null}
     </View>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useBottomSheetModal } from '@gorhom/bottom-sheet';
-import { AppText, Button, Icon, Sheet } from '@/components';
+import { AppText, Button, IconButton, Sheet } from '@/components';
 import { useTheme } from '@/theme/ThemeContext';
 import {
   addMonths,
@@ -53,7 +53,7 @@ export function DatePickerSheet() {
   }
 
   return (
-    <Sheet name={SHEET_NAMES.date} title="Pick a date" scroll={false}>
+    <Sheet name={SHEET_NAMES.date} title="Pick a date" scroll={false} keyboardBehavior="extend">
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <IconButton label="Previous month" icon="chevronLeft" onPress={() => setViewMonth(addMonths(viewMonth, -1))} />
         <AppText variant="title">
@@ -107,37 +107,5 @@ export function DatePickerSheet() {
         disabled={isSameDay(selected, today)}
       />
     </Sheet>
-  );
-}
-
-function IconButton({
-  label,
-  icon,
-  onPress,
-}: {
-  label: string;
-  icon: 'chevronLeft' | 'chevronRight';
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={8}
-      style={{
-        width: 38,
-        height: 38,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.line,
-      }}
-    >
-      <Icon name={icon} size={20} color="ink" />
-    </Pressable>
   );
 }

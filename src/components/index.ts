@@ -9,6 +9,7 @@ export { EmojiBadge } from './ui/EmojiBadge';
 export { EmptyState } from './ui/EmptyState';
 export { Icon, Logo, TallyMark } from './ui/Icon';
 export { IconBadge } from './ui/IconBadge';
+export { IconButton } from './ui/IconButton';
 export { Input } from './ui/Input';
 export { Screen, TAB_BAR_SPACE } from './ui/Screen';
 export { Segment, type SegmentOption } from './ui/Segment';

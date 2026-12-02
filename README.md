@@ -164,6 +164,13 @@ The signature is verified with `apksigner`, so an install failure on a specific 
 - Every text field in a sheet must be a `BottomSheetTextInput`. gorhom only lifts a sheet above the keyboard after one of its own inputs reports focus; a plain `TextInput` leaves the keyboard event pending and the sheet stays under the keyboard on Android 15+. `Sheet` and `ConfirmSheet` wrap their content in `SheetInputProvider`, so an `Input` rendered inside them automatically uses the sheet input (the `sheet` prop is only needed for an `Input` rendered elsewhere but presented inside a sheet).
 - `KeyboardAvoidingView` inside a `Modal` (the lock screen) uses `behavior={KEYBOARD_AVOID_BEHAVIOR}`: `padding` from Android 15, where the Modal window no longer resizes, and nothing below, where it does.
 
+## Sheets
+
+- **Stacking.** Every sheet and the confirm dialog uses `stackBehavior="push"`, so a sheet opened from another sheet (date picker over the entry form, delete confirmation over the entry actions, password prompt over the workspace menu) slides in above it and the sheet below stays mounted and keeps its state. gorhom 5.2's default `switch` behaviour minimizes the lower sheet, but its modal marks a minimized sheet as dismissed (the `onChange(-1)` that precedes `onClose` overwrites the `MINIMIZING` status) and unmounts it, which closed the entry form as soon as the date picker opened.
+- **Horizontal scrolling inside a sheet.** The sheet's content pan gesture starts only on vertical movement (`activeOffsetY={[-10, 10]}`) and fails once the finger moves sideways (`failOffsetX={[-10, 10]}`), so horizontal rows like the category chips keep their swipes instead of the gesture claiming them and cancelling the native scroller. Any new horizontal list inside a sheet inherits this from `Sheet`.
+- **Date picker.** `pickDate` hides the keyboard before presenting the picker, and the picker sets `keyboardBehavior="extend"` so it always opens at its natural height over the form.
+- **Header.** Sheets close through a cross button (`IconButton`) in the header; `dismissible={false}` hides it for sheets that require an explicit choice.
+
 ## Data model
 
 ```

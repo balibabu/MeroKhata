@@ -132,6 +132,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       <BottomSheetModal
         ref={ref}
         name="confirm"
+        stackBehavior="push"
         enableDynamicSizing
         enablePanDownToClose
         topInset={insets.top}

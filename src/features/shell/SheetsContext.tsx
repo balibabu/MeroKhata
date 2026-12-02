@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Keyboard } from 'react-native';
 import type { Entry } from '@/models/entry';
 import type { Workspace } from '@/models/workspace';
 import { useSheetRegistry } from '@/components/ui/SheetRegistry';
@@ -113,6 +114,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
   const pickDate = useCallback(
     (current: Date, onPick: (date: Date) => void) => {
       setDatePick({ current, onPick });
+      Keyboard.dismiss();
       presentSheet(SHEET_NAMES.date);
     },
     [presentSheet],
