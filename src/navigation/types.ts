@@ -6,6 +6,7 @@ export type RootStackParamList = {
   Splash: undefined;
   Auth: undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
+  Ask: undefined;
 };
 
 export type MainTabParamList = {

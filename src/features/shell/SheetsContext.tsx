@@ -39,6 +39,7 @@ export interface SheetsContextValue {
   openWorkspaceMenu: (workspace: Workspace) => void;
   openMembers: (workspace: Workspace) => void;
   openEditProfile: () => void;
+  openAiKey: () => void;
   pickDate: (current: Date, onPick: (date: Date) => void) => void;
   openSetPin: (onComplete: (pin: string) => void) => void;
 }
@@ -53,6 +54,7 @@ export const SHEET_NAMES = {
   workspaceMenu: 'workspaceMenu',
   members: 'members',
   editProfile: 'editProfile',
+  aiKey: 'aiKey',
   setPin: 'setPin',
 } as const;
 
@@ -111,6 +113,10 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
     presentSheet(SHEET_NAMES.editProfile);
   }, [presentSheet]);
 
+  const openAiKey = useCallback(() => {
+    presentSheet(SHEET_NAMES.aiKey);
+  }, [presentSheet]);
+
   const pickDate = useCallback(
     (current: Date, onPick: (date: Date) => void) => {
       setDatePick({ current, onPick });
@@ -143,6 +149,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
         openWorkspaceMenu,
         openMembers,
         openEditProfile,
+        openAiKey,
         pickDate,
       }}
     >

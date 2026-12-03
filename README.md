@@ -11,13 +11,14 @@ MeroKhata ("my ledger") is an Android expense tracker built with React Native 0.
 | Backend | Firebase Auth (email + password), Cloud Firestore (real-time listeners, offline cache) |
 | Navigation | React Navigation 7 (native stack + bottom tabs with a custom floating tab bar) |
 | UI | Custom design system in `src/theme` + `src/components`, Bricolage Grotesque font, `react-native-svg` charts, `@gorhom/bottom-sheet` |
-| Storage | `react-native-keychain` for the app-lock PIN (Android Keystore) |
+| Storage | `react-native-keychain` for the app-lock PIN and the Gemini API key (Android Keystore) |
+| AI | Ask AI: Gemini `generateContent` over REST with function calling, two read-only tools over Firestore, model picked and probed per key |
 | Android | `com.balibabu.merokhata`, Kotlin 2.4, AGP 9.2, Gradle 9.4 |
 
 ## Project layout
 
 ```
-App.tsx                  providers (theme, auth, workspaces, lock, sheets, toast) + root navigator
+App.tsx                  providers (theme, auth, workspaces, ai settings, lock, sheets, toast) + root navigator
 src/
   theme/                 color tokens (light/dark), typography, ThemeProvider
   components/            reusable UI kit (Button, Card, Input, Segment, Chip, Sheet, Toast, ...)
@@ -25,10 +26,11 @@ src/
   models/                Entry, Workspace, UserProfile, Period, Totals types
   data/                  category catalog, currencies, workspace emojis
   lib/                   dates, money formatting, Firebase access, error mapping, useToday
-  utils/                 period buckets and totals key ranges, dashboard aggregation (entries or totals), grouping, filtering
-  services/              auth, Firestore (users, workspaces, entries, entry pages, day/month totals, account), Keychain
-  state/                 AuthProvider, WorkspacesProvider, useEntryPages, AppLockProvider, PreferencesProvider
-  features/              auth, workspace, dashboard (usePeriodSummary), entries, settings, lock, shell (tabs, sheets)
+  utils/                 period buckets and totals key ranges, dashboard aggregation (entries or totals), entry insights for Ask AI, grouping, filtering, answer text parsing
+  services/              auth, Firestore (users, workspaces, entries, entry queries, entry pages, day/month totals, account), Keychain
+  services/ai/           Gemini REST client (errors, model picking, probing), date ranges, tools, prompt, agent loop, Keystore credential
+  state/                 AuthProvider, WorkspacesProvider, useEntryPages, AppLockProvider, PreferencesProvider, AiSettingsProvider
+  features/              auth, workspace, dashboard (usePeriodSummary), entries, settings, ask (Ask AI screen), lock, shell (tabs, sheets)
   navigation/            root navigator, param lists, navigation ref
 android/                 native project (package com.balibabu.merokhata, google-services.json)
 firestore.rules          security rules (deploy with `bun run deploy:rules`)
@@ -217,3 +219,22 @@ The Week / Month / Year switch selects the **current calendar period**, not a ro
 Settings → App lock asks for a 4-digit PIN (the system numeric keyboard, masked field, entered twice) that is stored in the Android Keystore through `react-native-keychain`. When enabled, the app locks every time it goes to the background; the lock screen uses the same masked field with the system keyboard (`PinField`), auto-focused unless a biometric prompt is about to open on its own. If the device has biometrics, an optional fingerprint/face unlock stores a second Keychain entry protected by the biometric key.
 
 The lock is considered enabled as soon as a PIN entry exists (checked without touching the Keystore), so a Keystore read error can never silently disable it. If the saved PIN cannot be read, the lock screen says so instead of reporting a wrong PIN, and "Forgot PIN? Sign in again" re-authenticates with the Firebase account password, clears the lock and opens the Set PIN sheet. Listener failures from Firestore (for example a transient `permission-denied` while the auth token refreshes) are retried with backoff and also expose a "Try again" button.
+
+## Ask AI (Gemini)
+
+Settings → Ask AI stays off until a Gemini API key is saved. Turning the switch on opens a sheet that asks for a free Google AI Studio key (with a link to create one); "Verify and turn on" lists the key's models, ranks them, sends a one-word probe to the best candidates until one actually answers, and stores the key together with the resulting model order in the Android Keystore (`react-native-keychain`, device-bound, cleared when the switch is turned off after a confirmation). Only then does the sparkle button appear in the dashboard header, opening the Ask AI screen as a modal. Nothing AI-related ships in the APK: no key and no model id.
+
+The model order is kept because free keys are capacity-constrained: when this was built, `gemini-3.8-flash` and its siblings answered 503 "high demand" while `gemini-3.5-flash-lite` worked, which is also what Google's own 404 message recommends. `pickModels` ranks stable flash-lite models first, then the `-latest` aliases, then plain flash, and skips everything that is not a chat model (TTS, image, robotics, embeddings, Gemma, …). The agent tries the models in order and only falls back on `unavailable` and `model_unavailable`; a rate limit or a bad key is reported, never retried.
+
+The assistant is a function-calling loop in `src/services/ai/agent.ts`. The model receives a system instruction (today's date in Asia/Katmandu, the user's workspaces with ids, roles, member first names, currency and lifetime totals, and the rules below) plus two read-only tools, and the app executes the tool calls itself: the model never touches Firestore, so the security rules apply unchanged and a member cannot ask about a workspace they are not in.
+
+- `summarize_entries(workspaceId, from, to)` reads the entries of the range in one query (the newest 2000, flagged when truncated) and returns totals, counts, average daily expense, breakdowns by category, member, month, day (up to 62 days) and weekday, and the five largest expenses, all computed by `summarizeRange` in `src/utils/entryInsights.ts`.
+- `query_entries(workspaceId, from?, to?, type?, category?, text?, limit?)` lists up to 50 entries newest first with type, category and free-text filters applied in memory (`selectEntries`), and reports the true match count.
+
+Every number in an answer therefore comes from code, never from the model's arithmetic; the rules in the prompt forbid estimating and ask for short plain-text answers in the user's language. Each tool call shows as a step while it runs ("Summarizing home · 2026-12-01 to 2026-12-03"). The loop stops after five tool rounds, sends the last six question and answer pairs as history, and renders only `**bold**` and bullet lines (`parseAnswer`).
+
+Two details come from the live API rather than the docs. Model parts are echoed back verbatim, including the `thoughtSignature` the models attach to function calls: rebuilding a part from name and args is rejected with HTTP 400 ("Function call is missing a thought_signature"). And dates coming from the model are parsed strictly (`YYYY-MM-DD`, `YYYY-MM`, `YYYY`); anything else becomes an error result that the model explains.
+
+Errors map to one sentence each: invalid key, model unavailable, rate limited (the free tier), Google unavailable, no network, timeout (45 s), stopped, blocked and empty. The screen offers "Try again" (re-asks the same question) and "Stop" (aborts the request). Ask AI needs a connection, so the composer is disabled offline and the sync banner says why.
+
+Cost and privacy: a question costs two to four `generateContent` requests plus one Firestore read of the entries in range, usually served from the offline cache. The key is sent only to `generativelanguage.googleapis.com`. Tool results carry member display names, amounts, dates and notes, never uids or emails, and on the free tier Google may use the data it receives to improve its products, which the key sheet states. Verified live with English and Nepali questions; the unit tests (`gemini`, `agent`, `aiTools`, `entryInsights`, `aiRanges`, `askConversation`, `aiSettings`, `aiKeySheet`, `aiCredential`, `answerText`) script the model, the Keystore and the fetch transport.

@@ -9,6 +9,7 @@ import { SyncBanner } from '@/features/shell/SyncBanner';
 import { AppLockSection } from './AppLockSection';
 import { AppearanceSection } from './AppearanceSection';
 import { ChangePasswordSection } from './ChangePasswordSection';
+import { AiSection } from './AiSection';
 
 export function SettingsScreen() {
   const { colors } = useTheme();
@@ -73,6 +74,10 @@ export function SettingsScreen() {
         <ChangePasswordSection />
         <View style={{ height: 1, backgroundColor: colors.line }} />
         <AppLockSection />
+      </Card>
+
+      <Card style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 4 }}>
+        <AiSection />
       </Card>
 
       <Card style={{ marginTop: 12 }}>

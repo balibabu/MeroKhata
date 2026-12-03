@@ -11,6 +11,7 @@ import { Logo, Spinner } from '@/components';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAuth } from '@/state/AuthProvider';
 import { AuthScreen } from '@/features/auth/AuthScreen';
+import { AskScreen } from '@/features/ask/AskScreen';
 import { AppTabs } from '@/features/shell/AppTabs';
 import { navigationRef } from './refs';
 import type { RootStackParamList } from './types';
@@ -43,7 +44,14 @@ export function RootNavigator() {
           screenOptions={{ headerShown: false, animation: 'fade' }}
         >
           {status === 'signedIn' ? (
-            <Stack.Screen name="Main" component={AppTabs} />
+            <>
+              <Stack.Screen name="Main" component={AppTabs} />
+              <Stack.Screen
+                name="Ask"
+                component={AskScreen}
+                options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+              />
+            </>
           ) : status === 'signedOut' ? (
             <Stack.Screen name="Auth" component={AuthScreen} />
           ) : (

@@ -5,6 +5,7 @@ import { DatePickerSheet } from '@/features/entries/DatePickerSheet';
 import { EntryActionsSheet } from '@/features/entries/EntryActionsSheet';
 import { EntrySheet } from '@/features/entries/EntrySheet';
 import { EditProfileSheet } from '@/features/settings/EditProfileSheet';
+import { AiKeySheet } from '@/features/settings/AiKeySheet';
 import { SetPinSheet } from '@/features/lock/SetPinSheet';
 
 export function AppSheets() {
@@ -17,6 +18,7 @@ export function AppSheets() {
       <WorkspaceMenuSheet />
       <MembersSheet />
       <EditProfileSheet />
+      <AiKeySheet />
       <SetPinSheet />
     </>
   );

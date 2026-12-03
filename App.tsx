@@ -5,6 +5,7 @@ import { AuthProvider } from '@/state/AuthProvider';
 import { PreferencesProvider, usePreferences } from '@/state/PreferencesProvider';
 import { WorkspacesProvider } from '@/state/WorkspacesProvider';
 import { AppLockProvider } from '@/state/AppLockProvider';
+import { AiSettingsProvider } from '@/state/AiSettingsProvider';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import {
   BottomSheetModalProvider,
@@ -47,19 +48,21 @@ function AppShell() {
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       <BottomSheetModalProvider>
         <SheetRegistryProvider>
-          <WorkspacesProvider>
-            <AppLockProvider>
-              <SheetsProvider>
-                <ToastProvider>
-                  <ConfirmProvider>
-                    <RootNavigator />
-                    <SyncMonitor />
-                    <LockOverlay />
-                  </ConfirmProvider>
-                </ToastProvider>
-              </SheetsProvider>
-            </AppLockProvider>
-          </WorkspacesProvider>
+          <AiSettingsProvider>
+            <WorkspacesProvider>
+              <AppLockProvider>
+                <SheetsProvider>
+                  <ToastProvider>
+                    <ConfirmProvider>
+                      <RootNavigator />
+                      <SyncMonitor />
+                      <LockOverlay />
+                    </ConfirmProvider>
+                  </ToastProvider>
+                </SheetsProvider>
+              </AppLockProvider>
+            </WorkspacesProvider>
+          </AiSettingsProvider>
         </SheetRegistryProvider>
       </BottomSheetModalProvider>
     </>
