@@ -15,7 +15,7 @@ import { StatTiles } from './StatTiles';
 import { usePeriodSummary } from './usePeriodSummary';
 
 export function DashboardScreen() {
-  const { active, workspaces } = useWorkspaces();
+  const { active, resolving } = useWorkspaces();
   const { openCreateEntry, openCreateWorkspace } = useSheets();
   const { colors } = useTheme();
   const [period, setPeriod] = useState<PeriodKey>('month');
@@ -25,16 +25,16 @@ export function DashboardScreen() {
     return (
       <Screen>
         <AppText variant="h2">Dashboard</AppText>
-        <EmptyState
-          emoji="🏡"
-          title="No workspace selected"
-          hint={workspaces.length === 0 ? 'Create a workspace to start tracking.' : 'Pick one from the Workspace tab.'}
-          action={
-            workspaces.length === 0
-              ? { label: 'Create workspace', onPress: openCreateWorkspace }
-              : undefined
-          }
-        />
+        {resolving ? (
+          <Spinner label="Loading workspace" />
+        ) : (
+          <EmptyState
+            emoji="🏡"
+            title="No workspace yet"
+            hint="Create one to start tracking your money."
+            action={{ label: 'Create workspace', onPress: openCreateWorkspace }}
+          />
+        )}
       </Screen>
     );
   }

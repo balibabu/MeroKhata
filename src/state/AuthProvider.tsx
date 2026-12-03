@@ -6,11 +6,13 @@ import { observeAuthUser } from '@/services/auth';
 import { ensureUserProfile, observeUserProfile } from '@/services/firestore/users';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
+export type ProfileStatus = 'loading' | 'ready' | 'error';
 
 interface AuthContextValue {
   status: AuthStatus;
   user: User | null;
   profile: UserProfile | null;
+  profileStatus: ProfileStatus;
   error: string | null;
 }
 
@@ -18,6 +20,7 @@ const AuthContext = createContext<AuthContextValue>({
   status: 'loading',
   user: null,
   profile: null,
+  profileStatus: 'loading',
   error: null,
 });
 
@@ -25,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileStatus, setProfileStatus] = useState<ProfileStatus>('loading');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(
@@ -34,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus(next ? 'signedIn' : 'signedOut');
         if (!next) {
           setProfile(null);
+          setProfileStatus('loading');
           setError(null);
         }
       }),
@@ -46,10 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     let active = true;
     setProfile(null);
+    setProfileStatus('loading');
     const unsubscribe = observeUserProfile(
       user.uid,
-      next => active && setProfile(next),
-      err => active && setError(describeError(err)),
+      next => {
+        if (active) {
+          setProfile(next);
+          setProfileStatus('ready');
+        }
+      },
+      err => {
+        if (active) {
+          setError(describeError(err));
+          setProfileStatus('error');
+        }
+      },
     );
     ensureUserProfile(user).catch(err => {
       console.warn(`[auth] profile check skipped: ${getErrorCode(err) ?? 'unknown'}`);
@@ -61,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   return (
-    <AuthContext.Provider value={{ status, user, profile, error }}>
+    <AuthContext.Provider value={{ status, user, profile, profileStatus, error }}>
       {children}
     </AuthContext.Provider>
   );

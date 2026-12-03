@@ -46,7 +46,7 @@ function toItems(entries: Entry[]): ListItem[] {
 
 export function EntriesScreen() {
   const insets = useSafeAreaInsets();
-  const { active } = useWorkspaces();
+  const { active, resolving } = useWorkspaces();
   const { openCreateEntry, openEntryActions } = useSheets();
   const { entries, status, error, hasMore, loadingMore, loadMoreError, loadMore, retry, retryPage } =
     useEntryPages(active?.id ?? null);
@@ -99,7 +99,11 @@ export function EntriesScreen() {
 
   let emptyState;
   if (!active) {
-    emptyState = <EmptyState icon="alert" title="No workspace selected" />;
+    emptyState = resolving ? (
+      <Spinner label="Loading workspace" />
+    ) : (
+      <EmptyState icon="alert" title="No workspace yet" hint="Create one from the Workspace tab." />
+    );
   } else if (status === 'loading') {
     emptyState = <Spinner label="Loading entries" />;
   } else if (status === 'error') {

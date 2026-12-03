@@ -23,6 +23,7 @@ interface WorkspacesContextValue {
   status: LoadStatus;
   error: string | null;
   active: Workspace | null;
+  resolving: boolean;
   selectWorkspace: (id: string) => void;
   retryWorkspaces: () => void;
 }
@@ -33,6 +34,7 @@ const WorkspacesContext = createContext<WorkspacesContextValue>({
   status: 'loading',
   error: null,
   active: null,
+  resolving: true,
   selectWorkspace: () => {},
   retryWorkspaces: () => {},
 });
@@ -46,7 +48,7 @@ function bump(value: number): number {
 }
 
 export function WorkspacesProvider({ children }: { children: ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, profileStatus } = useAuth();
   const uid = user?.uid ?? null;
   const email = user?.email ?? null;
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -112,22 +114,32 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   });
 
   const active = useMemo(() => {
-    return (
-      workspaces.find(workspace => workspace.id === selectedId) ??
-      workspaces.find(workspace => workspace.id === profile?.lastWorkspaceId) ??
-      workspaces[0] ??
-      null
-    );
-  }, [workspaces, selectedId, profile?.lastWorkspaceId]);
+    const picked = selectedId ? workspaces.find(workspace => workspace.id === selectedId) : undefined;
+    if (picked) {
+      return picked;
+    }
+    const rememberedId = profile?.lastWorkspaceId;
+    const remembered = rememberedId
+      ? workspaces.find(workspace => workspace.id === rememberedId)
+      : undefined;
+    if (remembered) {
+      return remembered;
+    }
+    if (profileStatus === 'loading') {
+      return null;
+    }
+    return workspaces[0] ?? null;
+  }, [workspaces, selectedId, profile?.lastWorkspaceId, profileStatus]);
 
   const activeId = active?.id ?? null;
+  const resolving = !active && (status === 'loading' || profileStatus === 'loading');
 
   useEffect(() => {
-    if (!activeId || !uid || profile?.lastWorkspaceId === activeId) {
+    if (!activeId || !uid || !profile || profile.lastWorkspaceId === activeId) {
       return;
     }
     updateUserProfile(uid, { lastWorkspaceId: activeId });
-  }, [activeId, uid, profile?.lastWorkspaceId]);
+  }, [activeId, uid, profile]);
 
   const selectWorkspace = useCallback((id: string) => setSelectedId(id), []);
 
@@ -139,6 +151,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
         status,
         error,
         active,
+        resolving,
         selectWorkspace,
         retryWorkspaces,
       }}
