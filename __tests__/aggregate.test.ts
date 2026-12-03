@@ -1,5 +1,5 @@
 import type { Entry } from '@/models/entry';
-import { buildInsight, getEarliestDate, summarize } from '@/utils/aggregate';
+import { buildInsight, getEarliestDate, summarize, summarizeTotals, totalsOf } from '@/utils/aggregate';
 
 const now = new Date(2026, 10, 15, 14, 30);
 
@@ -161,5 +161,84 @@ describe('buildInsight', () => {
   it('reports missing income separately', () => {
     const summary = summarize([], 'month', now);
     expect(buildInsight(summary)).toEqual({ text: 'No income recorded yet', tone: 'neutral' });
+  });
+});
+
+describe('totalsOf', () => {
+  it('folds entries into a totals document', () => {
+    expect(totalsOf(entries)).toEqual({
+      income: 3000,
+      expense: 780,
+      entries: 6,
+      categories: { Food: 18, Transport: 12, Bills: 720, Other: 30 },
+    });
+    expect(totalsOf([])).toEqual({ income: 0, expense: 0, entries: 0, categories: {} });
+  });
+});
+
+describe('summarizeTotals', () => {
+  const totals = (income: number, expense: number, count: number, categories: Record<string, number> = {}) => ({
+    income,
+    expense,
+    entries: count,
+    categories,
+  });
+
+  it('reproduces the entry summary of the month from day documents', () => {
+    const daily = {
+      '2026-11-02': totals(2800, 0, 1),
+      '2026-11-10': totals(200, 0, 1),
+      '2026-11-13': totals(0, 30, 1, { Unknown: 30 }),
+      '2026-11-14': totals(0, 18, 1, { Food: 18 }),
+      '2026-11-15': totals(0, 12, 1, { Transport: 12 }),
+    };
+    const summary = summarizeTotals({ daily, monthly: {} }, 'month', now);
+    const fromEntries = summarize(entries.filter(entry => entry.date.getMonth() === 10), 'month', now);
+    expect(summary).toMatchObject({ income: 3000, expense: 60, net: 2940, count: 5, percentOfIncome: 98, days: 15, avgDailyExpense: 4 });
+    expect(summary.buckets).toEqual(fromEntries.buckets);
+    expect(summary.categories).toEqual(fromEntries.categories);
+    expect(summary.range).toEqual(fromEntries.range);
+    expect(summary.topCategory).toEqual(fromEntries.topCategory);
+  });
+
+  it('keeps the whole week even when only some days have documents', () => {
+    const summary = summarizeTotals({ daily: { '2026-11-15': totals(0, 12, 1, { Transport: 12 }) }, monthly: {} }, 'week', now);
+    expect(summary.buckets.map(bucket => bucket.label)).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    expect(summary.buckets[0].expense).toBe(12);
+    expect(summary.count).toBe(1);
+  });
+
+  it('combines whole months with the days of the current month for the year', () => {
+    const monthly = { '2026-10': totals(0, 720, 1, { Bills: 720 }) };
+    const daily = {
+      '2026-11-14': totals(0, 18, 1, { Food: 18 }),
+      '2026-11-15': totals(0, 12, 1, { Transport: 12 }),
+    };
+    const summary = summarizeTotals({ daily, monthly }, 'year', now);
+    expect(summary.expense).toBe(750);
+    expect(summary.count).toBe(3);
+    expect(summary.buckets[9].expense).toBe(720);
+    expect(summary.buckets[10].expense).toBe(30);
+    expect(summary.categories.map(item => item.category.key)).toEqual(['Bills', 'Food', 'Transport']);
+  });
+
+  it('anchors all time on the earliest month and fits it into whole-month buckets', () => {
+    const monthly = { '2024-03': totals(0, 100, 1), '2026-10': totals(0, 720, 1) };
+    const summary = summarizeTotals({ daily: {}, monthly }, 'all', now);
+    expect(summary.range.start.getFullYear()).toBe(2024);
+    expect(summary.expense).toBe(820);
+    expect(summary.buckets.length).toBeLessThanOrEqual(8);
+    expect(summary.buckets[0].expense).toBe(100);
+    expect(summary.buckets[summary.buckets.length - 1].expense).toBe(720);
+    expect(summary.buckets.map(bucket => bucket.income + bucket.expense).reduce((a, b) => a + b, 0)).toBe(820);
+  });
+
+  it('returns an empty summary without documents', () => {
+    const summary = summarizeTotals({ daily: {}, monthly: {} }, 'week', now);
+    expect(summary.isEmpty).toBe(true);
+    expect(summary.net).toBe(0);
+    expect(summary.percentOfIncome).toBeNull();
+    expect(summary.topCategory).toBeNull();
+    expect(summary.buckets.every(bucket => bucket.income === 0 && bucket.expense === 0)).toBe(true);
   });
 });

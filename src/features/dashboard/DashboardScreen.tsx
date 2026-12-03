@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText, Card, EmptyState, Screen, Segment, Spinner } from '@/components';
 import { useTheme } from '@/theme/ThemeContext';
 import { useWorkspaces } from '@/state/WorkspacesProvider';
 import { periodOptions, type PeriodKey } from '@/models/period';
-import { summarize } from '@/utils/aggregate';
 import { useSheets } from '@/features/shell/SheetsContext';
 import { SyncBanner } from '@/features/shell/SyncBanner';
 import { BalanceHero } from './BalanceHero';
@@ -13,13 +12,14 @@ import { CashflowChart } from './CashflowChart';
 import { DashboardHeader } from './DashboardHeader';
 import { IncomeExpenseCards } from './IncomeExpenseCards';
 import { StatTiles } from './StatTiles';
+import { usePeriodSummary } from './usePeriodSummary';
 
 export function DashboardScreen() {
-  const { active, entries, entriesStatus, entriesError, workspaces, retryEntries } = useWorkspaces();
+  const { active, workspaces } = useWorkspaces();
   const { openCreateEntry, openCreateWorkspace } = useSheets();
   const { colors } = useTheme();
   const [period, setPeriod] = useState<PeriodKey>('month');
-  const summary = useMemo(() => summarize(entries, period), [entries, period]);
+  const { summary, status, error, retry } = usePeriodSummary(active, period);
 
   if (!active) {
     return (
@@ -46,14 +46,14 @@ export function DashboardScreen() {
       <View style={{ marginVertical: 16 }}>
         <Segment<PeriodKey> options={periodOptions} value={period} onChange={setPeriod} />
       </View>
-      {entriesStatus === 'loading' ? (
-        <Spinner label="Loading entries" />
-      ) : entriesStatus === 'error' ? (
+      {status === 'loading' ? (
+        <Spinner label="Loading summary" />
+      ) : status === 'error' ? (
         <EmptyState
           icon="alert"
-          title="Could not load entries"
-          hint={entriesError ?? undefined}
-          action={{ label: 'Try again', onPress: retryEntries }}
+          title="Could not load your numbers"
+          hint={error ?? undefined}
+          action={{ label: 'Try again', onPress: retry }}
         />
       ) : (
         <View style={{ gap: 12 }}>

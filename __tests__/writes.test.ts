@@ -146,8 +146,12 @@ describe('local-first writes', () => {
     (batch.commit as jest.Mock).mockImplementationOnce(() => ack.promise);
     const id = await addEntry('ws-1', input, 'uid-1');
     expect(id).toBe('doc-id');
-    expect(batch.set).toHaveBeenCalledTimes(1);
+    expect(batch.set).toHaveBeenCalledTimes(3);
     expect(batch.update).toHaveBeenCalledTimes(1);
+    expect((batch.set as jest.Mock).mock.calls.filter(call => call[2]?.merge).map(call => call[0].id)).toEqual([
+      '2026-11-20',
+      '2026-11',
+    ]);
     expect(pendingWrites()).toBe(1);
     ack.resolve(undefined);
     await flush();

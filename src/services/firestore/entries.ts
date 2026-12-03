@@ -1,4 +1,4 @@
-import type { Unsubscribe } from '@react-native-firebase/firestore';
+import type { QueryConstraint, Unsubscribe, WriteBatch } from '@react-native-firebase/firestore';
 import {
   doc,
   increment,
@@ -8,25 +8,32 @@ import {
   query,
   serverTimestamp,
   Timestamp,
+  where,
   writeBatch,
 } from '@react-native-firebase/firestore';
 import type { Entry, EntryInput, EntryType } from '@/models/entry';
 import { db } from '@/lib/firebase';
 import { toEntry, type RawEntry } from './converters';
-import { entriesRef, entryRef, workspaceRef } from './workspaces';
+import { entryRef, entriesRef, workspaceRef } from './refs';
+import { contributionOf, totalsWrites, type Contribution } from './totals';
 import { trackWrite } from './writes';
 
-const ENTRY_LIMIT = 2000;
+const FALLBACK_LIMIT = 2000;
 const WRITE_LABEL = 'Entry';
 
-export function observeEntries(
+export function observeEntriesInRange(
   workspaceId: string,
+  from: Date | undefined,
   onNext: (entries: Entry[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  const q = query(entriesRef(workspaceId), orderBy('date', 'desc'), limit(ENTRY_LIMIT));
+  const constraints: QueryConstraint[] = [];
+  if (from) {
+    constraints.push(where('date', '>=', Timestamp.fromDate(from)));
+  }
+  constraints.push(orderBy('date', 'desc'), limit(FALLBACK_LIMIT));
   return onSnapshot(
-    q,
+    query(entriesRef(workspaceId), ...constraints),
     snapshot => onNext(snapshot.docs.map(d => toEntry(d.id, workspaceId, d.data() as RawEntry))),
     onError,
   );
@@ -72,6 +79,10 @@ function entryData(input: EntryInput, uid: string) {
   };
 }
 
+function applyTotals(batch: WriteBatch, workspaceId: string, contributions: Contribution[]): void {
+  totalsWrites(workspaceId, contributions).forEach(write => batch.set(write.ref, write.data, write.options));
+}
+
 export async function addEntry(
   workspaceId: string,
   input: EntryInput,
@@ -81,6 +92,7 @@ export async function addEntry(
   const batch = writeBatch(db());
   batch.set(ref, { ...entryData(input, uid), createdAt: serverTimestamp() });
   batch.update(workspaceRef(workspaceId), statsUpdate(null, 0, input.type, input.amount, 1));
+  applyTotals(batch, workspaceId, [contributionOf(input, 1)]);
   trackWrite(WRITE_LABEL, batch.commit());
   return ref.id;
 }
@@ -96,6 +108,7 @@ export async function updateEntry(
     workspaceRef(workspaceId),
     statsUpdate(entry.type, entry.amount, input.type, input.amount, 0),
   );
+  applyTotals(batch, workspaceId, [contributionOf(entry, -1), contributionOf(input, 1)]);
   trackWrite(WRITE_LABEL, batch.commit());
 }
 
@@ -106,5 +119,6 @@ export async function deleteEntry(workspaceId: string, entry: Entry): Promise<vo
     workspaceRef(workspaceId),
     statsUpdate(entry.type, entry.amount, null, 0, -1),
   );
+  applyTotals(batch, workspaceId, [contributionOf(entry, -1)]);
   trackWrite(WRITE_LABEL, batch.commit());
 }

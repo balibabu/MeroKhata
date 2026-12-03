@@ -74,6 +74,10 @@ export function daysBetween(start: Date, end: Date): number {
   return Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / DAY_MS);
 }
 
+export function monthsBetween(start: Date, end: Date): number {
+  return (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+}
+
 function pad(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }

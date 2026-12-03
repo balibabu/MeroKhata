@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, ScrollView, View, type ListRenderItemInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Chip, EmptyState, Input, Segment, Spinner, TAB_BAR_SPACE } from '@/components';
+import { AppText, Button, Chip, EmptyState, Input, Segment, Spinner, TAB_BAR_SPACE } from '@/components';
 import { categories } from '@/data/categories';
 import { formatMoney } from '@/lib/money';
 import type { Entry } from '@/models/entry';
 import { useWorkspaces } from '@/state/WorkspacesProvider';
+import { useEntryPages } from '@/state/useEntryPages';
 import { useSheets } from '@/features/shell/SheetsContext';
 import { SyncBanner } from '@/features/shell/SyncBanner';
 import {
   defaultEntryFilter,
   filterEntries,
+  isFilterActive,
   sumSigned,
   type EntryFilter,
   type TypeFilter,
@@ -21,6 +23,9 @@ import { EntryRow } from './EntryRow';
 type ListItem =
   | { kind: 'header'; key: string; label: string }
   | { kind: 'row'; key: string; entry: Entry; first: boolean };
+
+const SEARCH_MIN_RESULTS = 30;
+const LOAD_AHEAD_SCREENS = 1;
 
 const typeOptions: { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -41,13 +46,23 @@ function toItems(entries: Entry[]): ListItem[] {
 
 export function EntriesScreen() {
   const insets = useSafeAreaInsets();
-  const { active, entries, entriesStatus, entriesError, retryEntries } = useWorkspaces();
+  const { active } = useWorkspaces();
   const { openCreateEntry, openEntryActions } = useSheets();
+  const { entries, status, error, hasMore, loadingMore, loadMoreError, loadMore, retry, retryPage } =
+    useEntryPages(active?.id ?? null);
   const [filter, setFilter] = useState<EntryFilter>(defaultEntryFilter);
 
-  const filteredEntries = filterEntries(entries, filter);
-  const items = toItems(filteredEntries);
-  const total = sumSigned(filteredEntries);
+  const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter]);
+  const items = useMemo(() => toItems(filteredEntries), [filteredEntries]);
+  const total = useMemo(() => sumSigned(filteredEntries), [filteredEntries]);
+  const searching = isFilterActive(filter) && hasMore;
+
+  useEffect(() => {
+    if (searching && !loadingMore && !loadMoreError && filteredEntries.length < SEARCH_MIN_RESULTS) {
+      loadMore();
+    }
+  }, [searching, loadingMore, loadMoreError, filteredEntries.length, loadMore]);
+
   const chipCategories =
     filter.type === 'all'
       ? categories
@@ -65,38 +80,37 @@ export function EntriesScreen() {
     });
   };
 
-  const renderRow = ({ item }: ListRenderItemInfo<ListItem>) => {
-    if (item.kind === 'header') {
+  const currency = active?.currency ?? 'NPR';
+  const renderRow = useCallback(
+    ({ item }: ListRenderItemInfo<ListItem>) => {
+      if (item.kind === 'header') {
+        return (
+          <AppText variant="label" color="muted" style={{ marginTop: 14, marginBottom: 2 }}>
+            {item.label}
+          </AppText>
+        );
+      }
       return (
-        <AppText variant="label" color="muted" style={{ marginTop: 14, marginBottom: 2 }}>
-          {item.label}
-        </AppText>
+        <EntryRow entry={item.entry} currency={currency} first={item.first} onPress={openEntryActions} />
       );
-    }
-    return (
-      <EntryRow
-        entry={item.entry}
-        currency={active?.currency ?? 'NPR'}
-        first={item.first}
-        onPress={openEntryActions}
-      />
-    );
-  };
+    },
+    [currency, openEntryActions],
+  );
 
   let emptyState;
-  if (entriesStatus === 'loading') {
+  if (!active) {
+    emptyState = <EmptyState icon="alert" title="No workspace selected" />;
+  } else if (status === 'loading') {
     emptyState = <Spinner label="Loading entries" />;
-  } else if (entriesStatus === 'error') {
+  } else if (status === 'error') {
     emptyState = (
       <EmptyState
         icon="alert"
         title="Could not load entries"
-        hint={entriesError ?? undefined}
-        action={{ label: 'Try again', onPress: retryEntries }}
+        hint={error ?? undefined}
+        action={{ label: 'Try again', onPress: retry }}
       />
     );
-  } else if (!active) {
-    emptyState = <EmptyState icon="alert" title="No workspace selected" />;
   } else if (entries.length === 0) {
     emptyState = (
       <EmptyState
@@ -106,11 +120,30 @@ export function EntriesScreen() {
         action={{ label: 'Add entry', onPress: openCreateEntry }}
       />
     );
+  } else if (searching) {
+    emptyState = <Spinner size="small" label="Searching older entries…" />;
   } else {
-    emptyState = (
-      <EmptyState icon="search" title="No entries match" hint="Clear the search or pick another category." />
-    );
+    emptyState = <EmptyState icon="search" title="No entries match" hint="Clear the search or pick another category." />;
   }
+
+  const footer = loadMoreError ? (
+    <View style={{ alignItems: 'center', gap: 6, paddingVertical: 12 }}>
+      <AppText variant="label" color="muted">
+        Older entries did not load.
+      </AppText>
+      <Button label="Try again" variant="text" size="small" onPress={retryPage} />
+    </View>
+  ) : loadingMore && items.length > 0 ? (
+    <Spinner
+      size="small"
+      label={searching ? 'Searching older entries…' : 'Loading older entries…'}
+      style={{ paddingVertical: 16 }}
+    />
+  ) : null;
+
+  const countLabel = `${filteredEntries.length}${hasMore ? '+' : ''} ${
+    filteredEntries.length === 1 ? 'entry' : 'entries'
+  }`;
 
   return (
     <FlatList
@@ -120,6 +153,8 @@ export function EntriesScreen() {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never"
+      onEndReached={loadMore}
+      onEndReachedThreshold={LOAD_AHEAD_SCREENS}
       contentContainerStyle={{
         paddingHorizontal: 20,
         paddingTop: insets.top + 10,
@@ -164,15 +199,15 @@ export function EntriesScreen() {
               />
             ))}
           </ScrollView>
-          {entriesStatus === 'ready' && active ? (
+          {status === 'ready' && active ? (
             <AppText variant="label" color="muted">
-              {filteredEntries.length} {filteredEntries.length === 1 ? 'entry' : 'entries'}, total{' '}
-              {formatMoney(total, active.currency)}
+              {countLabel}, total {formatMoney(total, active.currency)}
             </AppText>
           ) : null}
         </View>
       }
       ListEmptyComponent={emptyState}
+      ListFooterComponent={footer ?? undefined}
     />
   );
 }

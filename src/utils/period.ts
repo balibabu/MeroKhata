@@ -8,6 +8,7 @@ import {
   endOfMonth,
   monthKey,
   monthNames,
+  monthsBetween,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -15,12 +16,19 @@ import {
   weekdayNames,
 } from '@/lib/dates';
 
+export interface TotalsKeys {
+  days: string[];
+  months: string[];
+}
+
 export interface PeriodRange {
   key: PeriodKey;
   start: Date;
   end: Date;
   label: string;
 }
+
+const ALL_TIME_FALLBACK_DAYS = 90;
 
 export function getPeriodRange(
   key: PeriodKey,
@@ -38,7 +46,7 @@ export function getPeriodRange(
     case 'all':
       return {
         key,
-        start: anchor ? startOfDay(anchor) : addDays(today, -89),
+        start: anchor ? startOfDay(anchor) : addDays(today, -(ALL_TIME_FALLBACK_DAYS - 1)),
         end: now,
         label: 'all time',
       };
@@ -113,20 +121,22 @@ export function getBuckets(
   }
 
   const range = getPeriodRange('all', now, anchor);
-  const span = Math.max(1, daysBetween(range.start, today) + 1);
-  const bucketDays = Math.max(1, Math.ceil(span / MAX_ALL_BUCKETS));
-  const count = Math.max(1, Math.ceil(span / bucketDays));
-  const tomorrow = addDays(today, 1);
-  for (let i = count - 1; i >= 0; i--) {
-    const end = addDays(tomorrow, -i * bucketDays);
-    const naturalStart = addDays(end, -bucketDays);
-    const start = naturalStart < range.start ? range.start : naturalStart;
-    buckets.push({
-      key: dayKey(start),
-      label: `${start.getDate()} ${monthNames[start.getMonth()]}`,
+  const firstMonth = startOfMonth(range.start);
+  const currentMonth = startOfMonth(today);
+  const monthCount = monthsBetween(firstMonth, currentMonth) + 1;
+  const perBucket = Math.max(1, Math.ceil(monthCount / MAX_ALL_BUCKETS));
+  for (let last = currentMonth; last >= firstMonth; last = addMonths(last, -perBucket)) {
+    const naturalStart = addMonths(last, -(perBucket - 1));
+    const start = naturalStart < firstMonth ? firstMonth : naturalStart;
+    buckets.unshift({
+      key: monthKey(start),
+      label: `${monthNames[start.getMonth()]} ’${String(start.getFullYear()).slice(-2)}`,
       start,
-      end,
+      end: addMonths(last, 1),
     });
+    if (start <= firstMonth) {
+      break;
+    }
   }
   return buckets;
 }
@@ -138,4 +148,51 @@ export function findBucket<T extends Bucket>(buckets: T[], date: Date): T | null
     }
   }
   return null;
+}
+
+export function dayKeysBetween(from: Date, to: Date): string[] {
+  const keys: string[] = [];
+  const days = daysBetween(from, to);
+  for (let offset = 0; offset <= days; offset++) {
+    keys.push(dayKey(addDays(from, offset)));
+  }
+  return keys;
+}
+
+export function monthKeysBetween(from: Date, to: Date): string[] {
+  const keys: string[] = [];
+  const months = monthsBetween(from, to);
+  for (let offset = 0; offset <= months; offset++) {
+    keys.push(monthKey(addMonths(from, offset)));
+  }
+  return keys;
+}
+
+export function expectedTotalsKeys(
+  period: PeriodKey,
+  now: Date = new Date(),
+  since: Date | null = null,
+): TotalsKeys {
+  const today = startOfDay(now);
+  const currentMonth = startOfMonth(today);
+  const previousMonth = addMonths(currentMonth, -1);
+  const days = dayKeysBetween(currentMonth, today);
+  if (period === 'week') {
+    return { days: dayKeysBetween(startOfWeek(today), today), months: [] };
+  }
+  if (period === 'month') {
+    return { days, months: [] };
+  }
+  if (period === 'year') {
+    const yearStart = startOfYear(today);
+    if (previousMonth < yearStart) {
+      return { days, months: [] };
+    }
+    return { days, months: monthKeysBetween(yearStart, previousMonth) };
+  }
+  const firstMonth = since ? startOfMonth(since) : addMonths(currentMonth, -3);
+  if (previousMonth < firstMonth) {
+    return { days, months: [] };
+  }
+  return { days, months: monthKeysBetween(firstMonth, previousMonth) };
 }

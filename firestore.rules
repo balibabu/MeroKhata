@@ -61,6 +61,45 @@ service cloud.firestore {
         && entry.date is timestamp;
     }
 
+    function hasValidTotalsKey(key) {
+      return key.matches('^[0-9][0-9][0-9][0-9]-[0-9][0-9](-[0-9][0-9])?$');
+    }
+
+    function categoryAmountsAreNumbers(c) {
+      return (!('Food' in c) || c.Food is number)
+        && (!('Transport' in c) || c.Transport is number)
+        && (!('Shopping' in c) || c.Shopping is number)
+        && (!('Bills' in c) || c.Bills is number)
+        && (!('Fun' in c) || c.Fun is number)
+        && (!('Health' in c) || c.Health is number)
+        && (!('Education' in c) || c.Education is number)
+        && (!('Travel' in c) || c.Travel is number)
+        && (!('Home' in c) || c.Home is number)
+        && (!('Other' in c) || c.Other is number);
+    }
+
+    function hasValidTotals(data) {
+      return data.keys().hasOnly(['income', 'expense', 'entries', 'version', 'categories'])
+        && (!('income' in data) || data.income is number)
+        && (!('expense' in data) || data.expense is number)
+        && (!('entries' in data) || data.entries is number)
+        && (!('version' in data) || data.version is number)
+        && (!('categories' in data)
+          || (data.categories is map
+            && data.categories.keys().hasOnly(['Food', 'Transport', 'Shopping', 'Bills', 'Fun', 'Health', 'Education', 'Travel', 'Home', 'Other'])
+            && categoryAmountsAreNumbers(data.categories)));
+    }
+
+    function canWriteTotals(wsId, key) {
+      return isMember(workspace(wsId))
+        && hasValidTotalsKey(key)
+        && hasValidTotals(request.resource.data);
+    }
+
+    function isOwnerOf(wsId) {
+      return isMember(workspace(wsId)) && workspace(wsId).ownerId == request.auth.uid;
+    }
+
     match /users/{uid} {
       allow get, create, update, delete: if isSelf(uid);
     }
@@ -109,6 +148,18 @@ service cloud.firestore {
           && hasValidEntryFields(request.resource.data);
 
         allow delete: if isMember(workspace(workspaceId));
+      }
+
+      match /days/{key} {
+        allow read: if isMember(workspace(workspaceId));
+        allow create, update: if canWriteTotals(workspaceId, key);
+        allow delete: if isOwnerOf(workspaceId);
+      }
+
+      match /months/{key} {
+        allow read: if isMember(workspace(workspaceId));
+        allow create, update: if canWriteTotals(workspaceId, key);
+        allow delete: if isOwnerOf(workspaceId);
       }
     }
   }

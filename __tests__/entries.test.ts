@@ -1,5 +1,5 @@
 import type { Entry } from '@/models/entry';
-import { defaultEntryFilter, entryMatchesQuery, filterEntries, normalizeQuery, sumSigned } from '@/utils/filterEntries';
+import { defaultEntryFilter, entryMatchesQuery, filterEntries, isFilterActive, normalizeQuery, sumSigned } from '@/utils/filterEntries';
 import { groupEntriesByDay, sortEntriesDescending } from '@/utils/groupEntries';
 
 const now = new Date(2026, 10, 15, 14, 30);
@@ -57,6 +57,14 @@ describe('filterEntries', () => {
     expect(normalizeQuery('  Lunch ')).toBe('lunch');
     expect(entryMatchesQuery(entries[0], 'lunch')).toBe(true);
     expect(entryMatchesQuery(entries[0], '')).toBe(true);
+  });
+
+  it('knows when a filter narrows the list', () => {
+    expect(isFilterActive(defaultEntryFilter)).toBe(false);
+    expect(isFilterActive({ ...defaultEntryFilter, query: '   ' })).toBe(false);
+    expect(isFilterActive({ ...defaultEntryFilter, query: 'lunch' })).toBe(true);
+    expect(isFilterActive({ ...defaultEntryFilter, type: 'income' })).toBe(true);
+    expect(isFilterActive({ ...defaultEntryFilter, category: 'Food' })).toBe(true);
   });
 });
 

@@ -16,6 +16,10 @@ export const defaultEntryFilter: EntryFilter = {
   query: '',
 };
 
+export function isFilterActive(filter: EntryFilter): boolean {
+  return filter.type !== 'all' || filter.category !== 'all' || filter.query.trim() !== '';
+}
+
 export function normalizeQuery(query: string): string {
   return query.trim().toLowerCase();
 }

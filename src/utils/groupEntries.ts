@@ -7,13 +7,15 @@ export interface EntryGroup {
   entries: Entry[];
 }
 
+export function compareEntries(a: Entry, b: Entry): number {
+  if (b.date.getTime() !== a.date.getTime()) {
+    return b.date.getTime() - a.date.getTime();
+  }
+  return b.createdAt.getTime() - a.createdAt.getTime();
+}
+
 export function sortEntriesDescending(entries: Entry[]): Entry[] {
-  return [...entries].sort((a, b) => {
-    if (b.date.getTime() !== a.date.getTime()) {
-      return b.date.getTime() - a.date.getTime();
-    }
-    return b.createdAt.getTime() - a.createdAt.getTime();
-  });
+  return [...entries].sort(compareEntries);
 }
 
 export function groupEntriesByDay(entries: Entry[], now: Date = new Date()): EntryGroup[] {

@@ -19,32 +19,20 @@ import {
 import { db } from '@/lib/firebase';
 import type { Workspace, WorkspaceInput } from '@/models/workspace';
 import { toWorkspace, type RawWorkspace } from './converters';
+import { entriesRef, workspacesCollection, workspaceRef } from './refs';
+import { totalsCollection } from './totals';
 import { trackWrite } from './writes';
 
-const WORKSPACES = 'workspaces';
-const ENTRIES = 'entries';
 const BATCH_SIZE = 400;
 const WORKSPACE_LABEL = 'Workspace';
 const INVITE_LABEL = 'Invitation';
-
-export function workspaceRef(id: string) {
-  return doc(db(), WORKSPACES, id);
-}
-
-export function entriesRef(id: string) {
-  return collection(workspaceRef(id), ENTRIES);
-}
-
-export function entryRef(workspaceId: string, entryId: string) {
-  return doc(entriesRef(workspaceId), entryId);
-}
 
 export function observeWorkspaces(
   uid: string,
   onNext: (workspaces: Workspace[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  const q = query(collection(db(), WORKSPACES), where('memberUids', 'array-contains', uid));
+  const q = query(workspacesCollection(), where('memberUids', 'array-contains', uid));
   return onSnapshot(
     q,
     snapshot => onNext(snapshot.docs.map(d => toWorkspace(d.id, d.data() as RawWorkspace))),
@@ -57,7 +45,7 @@ export function observeInvites(
   onNext: (workspaces: Workspace[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  const q = query(collection(db(), WORKSPACES), where('invitedEmails', 'array-contains', email));
+  const q = query(workspacesCollection(), where('invitedEmails', 'array-contains', email));
   return onSnapshot(
     q,
     snapshot => onNext(snapshot.docs.map(d => toWorkspace(d.id, d.data() as RawWorkspace))),
@@ -69,7 +57,7 @@ export async function createWorkspace(
   input: WorkspaceInput,
   owner: { uid: string; displayName: string },
 ): Promise<string> {
-  const ref = doc(collection(db(), WORKSPACES));
+  const ref = doc(workspacesCollection());
   trackWrite(
     WORKSPACE_LABEL,
     setDoc(ref, {
@@ -145,10 +133,10 @@ export function removeMemberWrite(id: string, uid: string): Promise<void> {
   });
 }
 
-export async function deleteWorkspaceEntries(id: string): Promise<number> {
+export async function deleteCollection(ref: ReturnType<typeof collection>): Promise<number> {
   let removed = 0;
   while (true) {
-    const snapshot = await getDocs(entriesRef(id));
+    const snapshot = await getDocs(ref);
     if (snapshot.empty) {
       return removed;
     }
@@ -163,20 +151,22 @@ export async function deleteWorkspaceEntries(id: string): Promise<number> {
 }
 
 export async function deleteWorkspace(id: string): Promise<void> {
-  await deleteWorkspaceEntries(id);
+  await deleteCollection(entriesRef(id));
+  await deleteCollection(totalsCollection(id, 'days'));
+  await deleteCollection(totalsCollection(id, 'months'));
   await deleteDoc(workspaceRef(id));
 }
 
 export async function workspacesWhereMember(uid: string): Promise<Workspace[]> {
   const snapshot = await getDocs(
-    query(collection(db(), WORKSPACES), where('memberUids', 'array-contains', uid)),
+    query(workspacesCollection(), where('memberUids', 'array-contains', uid)),
   );
   return snapshot.docs.map(d => toWorkspace(d.id, d.data() as RawWorkspace));
 }
 
 export async function workspacesWhereInvited(email: string): Promise<Workspace[]> {
   const snapshot = await getDocs(
-    query(collection(db(), WORKSPACES), where('invitedEmails', 'array-contains', email)),
+    query(workspacesCollection(), where('invitedEmails', 'array-contains', email)),
   );
   return snapshot.docs.map(d => toWorkspace(d.id, d.data() as RawWorkspace));
 }

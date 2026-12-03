@@ -22,13 +22,13 @@ src/
   theme/                 color tokens (light/dark), typography, ThemeProvider
   components/            reusable UI kit (Button, Card, Input, Segment, Chip, Sheet, Toast, ...)
   icons/                 SVG icon paths
-  models/                Entry, Workspace, UserProfile, Period types
+  models/                Entry, Workspace, UserProfile, Period, Totals types
   data/                  category catalog, currencies, workspace emojis
-  lib/                   dates, money formatting, Firebase access, error mapping
-  utils/                 period buckets, dashboard aggregation, grouping, filtering
-  services/              auth, Firestore (users, workspaces, entries, account), Keychain
-  state/                 AuthProvider, WorkspacesProvider, AppLockProvider, PreferencesProvider
-  features/              auth, workspace, dashboard, entries, settings, lock, shell (tabs, sheets)
+  lib/                   dates, money formatting, Firebase access, error mapping, useToday
+  utils/                 period buckets and totals key ranges, dashboard aggregation (entries or totals), grouping, filtering
+  services/              auth, Firestore (users, workspaces, entries, entry pages, day/month totals, account), Keychain
+  state/                 AuthProvider, WorkspacesProvider, useEntryPages, AppLockProvider, PreferencesProvider
+  features/              auth, workspace, dashboard (usePeriodSummary), entries, settings, lock, shell (tabs, sheets)
   navigation/            root navigator, param lists, navigation ref
 android/                 native project (package com.balibabu.merokhata, google-services.json)
 firestore.rules          security rules (deploy with `bun run deploy:rules`)
@@ -62,7 +62,7 @@ The project `merokhata-e8429` is fully wired:
 Edit `firestore.rules`, prove the behaviour against the real rules engine, then deploy:
 
 ```sh
-bun run test:rules      # 59 allow/deny cases run through the Firebase Rules API (compiles + evaluates)
+bun run test:rules      # 76 allow/deny cases run through the Firebase Rules API (compiles + evaluates)
 bun run deploy:rules    # bunx firebase-tools deploy --only firestore:rules,indexes
 ```
 
@@ -75,6 +75,7 @@ bun run deploy:rules    # bunx firebase-tools deploy --only firestore:rules,inde
 - Creating a workspace requires the creator to be the sole member and owner, with no invitees.
 - Joining (adding yourself) requires your email to be in `invitedEmails`; leaving (removing yourself) is not allowed for the owner; members never gain rights over other members; `members` keys and `memberUids` must stay in sync and the owner cannot change.
 - Entries are readable and writable only by workspace members, must have a positive numeric `amount`, a `type` of `income` or `expense`, string `category` and `note`, a timestamp `date`, and `createdBy` must be the writer on create and can never change afterwards.
+- The day and month totals under a workspace (`days/{YYYY-MM-DD}`, `months/{YYYY-MM}`) are readable and writable only by members, may only contain numeric `income`, `expense`, `entries`, `version` and a `categories` map limited to the expense category keys, their ids must be calendar keys, and only the owner may delete them (as part of deleting the workspace).
 
 ## Development
 
@@ -179,21 +180,33 @@ workspaces/{id}                      name, emoji, currency, ownerId,
                                      members{uid: {displayName, role, joinedAt}}, memberUids[],
                                      invitedEmails[], stats{income, expense, balance, entries}
 workspaces/{id}/entries/{entryId}    type, amount, category, note, date, createdBy, createdAt, updatedAt
+workspaces/{id}/days/{YYYY-MM-DD}    income, expense, entries, categories{Food: 120, …}, version
+workspaces/{id}/months/{YYYY-MM}     income, expense, entries, categories{…}, version
 ```
 
-`stats` on the workspace document is maintained with atomic increments on every entry write so the workspace list can show balances without reading all entries. Members are invited by email; the invitee accepts from the Workspace tab. Every workspace card has a ⋮ button that opens its menu: rename (owner), members, and delete (owner) or leave. Deleting asks for the account password, re-authenticates with Firebase and only then deletes the entries in batches followed by the workspace document; a wrong password keeps the prompt open with an inline error.
+`stats` on the workspace document is maintained with atomic increments on every entry write so the workspace list can show balances without reading all entries. The day and month totals are maintained the same way: every entry batch also merges `increment()` deltas into the entry's day and month document (two per edit when the date changes), so the dashboard never has to read the entries themselves. A totals document only counts as **built** once it carries the current `version`: writes never set it, `buildTotals` does. Unbuilt documents are rebuilt from the entries of that day or month in a transaction (which re-reads the document under the transaction lock, so an entry written concurrently either lands before the rebuild reads the entries or makes the commit retry), lazily, the first time a dashboard period needs them. Members are invited by email; the invitee accepts from the Workspace tab. Every workspace card has a ⋮ button that opens its menu: rename (owner), members, and delete (owner) or leave. Deleting asks for the account password, re-authenticates with Firebase and only then deletes the entries and totals in batches followed by the workspace document; a wrong password keeps the prompt open with an inline error.
+
+## Reads
+
+Firestore bills one read per document the **server** sends: a listener's first snapshot, then only the documents that change, and a listener that reconnects within 30 minutes resumes for free while one that reconnects later is billed its whole result set again. Reads therefore have to scale with what is on screen, not with how many entries a workspace has:
+
+- **Entries tab.** `useEntryPages` keeps one live listener per page of 50 entries (`orderBy('date', 'desc')`, each later page `startAt` the previous page's last document, one extra document so the overlap is visible). Scrolling near the end attaches the next page; every page stays live, so edits by other members show up wherever they are. The pages are merged by id and sorted in memory. When newer entries push the tail of a page past the anchor of the next page, a small inclusive `startAt … endAt` listener fills the gap between the two documents. Searching or filtering runs over the loaded pages and keeps loading more until the whole history has been scanned or nothing more exists, so a search still finds entries from years ago at the cost of reading them once (from the cache whenever they have been synced before).
+- **Dashboard.** `usePeriodSummary` reads totals documents instead of entries: the days of the week or month so far (at most 31 small documents), and for Year and All the whole months plus the days of the current month (so future-dated entries are excluded exactly as before). The summary is computed by `summarizeTotals`. Unbuilt totals are rebuilt in the background; while any are missing the period falls back to the old path (a date-bounded entries listener answered from the offline cache) after a short grace period when online, immediately when offline. Writes never mark a document as built, so the first entry of a day after an upgrade triggers one rebuild instead of trusting a partial total.
+- **Writes** cost one document per entry plus the workspace stats and the day and month totals (two to four documents per batch). The rules `get()` the workspace once per totals document, which counts as a read.
+
+The first dashboard visit after upgrading reads each period's entries once to build its totals (about the same as a single load under the old model); after that a cold start costs at most 31 reads for the Month view, 12 plus the current month for Year, and 50 for the first page of entries, whatever the history size.
 
 ## Offline
 
 Firestore persistence is on (the Android default), so everything the app has loaded once is available without a network. Three things used to get in the way of that:
 
-- **Reads never wait for a token.** The workspaces and entries subscriptions attach straight from the cached sign-in. The Firestore SDK resolves its own auth token only when it opens a network stream, and a cached listener does not need one, so a subscription must not be gated on `getIdToken()`: after the one-hour token expires, that call needs the network, and gating on it turned "offline" into "Could not load workspaces" after a few retries. The profile check reads the cache first (`getDocFromCache`) and only asks the server when the profile has never been cached; the live profile arrives through `observeUserProfile` immediately, before that check finishes. Persistent cache index auto-creation is enabled in `src/lib/firebase.ts`, so queries that have never run online can also be answered from the cache.
+- **Reads never wait for a token.** The workspaces subscription and the entry pages attach straight from the cached sign-in. The Firestore SDK resolves its own auth token only when it opens a network stream, and a cached listener does not need one, so a subscription must not be gated on `getIdToken()`: after the one-hour token expires, that call needs the network, and gating on it turned "offline" into "Could not load workspaces" after a few retries. The profile check reads the cache first (`getDocFromCache`) and only asks the server when the profile has never been cached; the live profile arrives through `observeUserProfile` immediately, before that check finishes. Persistent cache index auto-creation is enabled in `src/lib/firebase.ts`, so queries that have never run online can also be answered from the cache. Totals documents are cached like everything else, so a dashboard whose totals are built works offline; rebuilding them needs a transaction, which the SDK only runs online, so the dashboard falls back to the entries in the cache while a document is unbuilt and offline.
 - **Writes resolve when Firestore accepts them locally, not when the backend acknowledges.** In the Android SDK a write task settles only on the server's acknowledgement (and `waitForPendingWrites()` logs that it "will not complete until the network is enabled" when offline), so awaiting it left every sheet spinning forever without a network. Every user-facing write therefore goes through `trackWrite(label, write)` in `src/services/firestore/writes.ts`: the service returns at once, the listeners show the change immediately (Firestore applies it to the local cache before sending it), the write is counted as pending until it is acknowledged, and a server rejection (rules, invalid data) removes the change again and raises a toast "<Label> not saved. <reason>". Account and workspace deletion are the exception: they re-authenticate first, so they are online operations, and they still await every acknowledgement (`removeMemberWrite`/`removeInviteWrite`) so the pending writes are not orphaned when the account disappears. Transactions (`acceptInvite`) go straight to the backend and cannot run offline.
 - **The state is visible.** `SyncBanner` at the top of each tab shows "Offline. Changes stay on this phone and sync when you are back online." when `@react-native-community/netinfo` reports no connection (or a connection without internet), and "Syncing N change(s)…" while writes are in flight; writes left over from a previous session are picked up through `waitForPendingWrites()` in `SyncMonitor`. Firestore's own connectivity monitor needs `ACCESS_NETWORK_STATE`, which the manifest declares explicitly.
 
 ## Dashboard periods
 
-The Week / Month / Year switch selects the **current calendar period**, not a rolling window. Week runs Sunday to Saturday (the same first weekday as the date picker), Month is the 1st to the end of the month and Year is January to December. Totals only count entries dated up to now, "Avg per day" divides by the days elapsed so far, and the chart buckets are the days of the week, the weeks of the month (1–7, 8–14, …) and the months of the year. All keeps every entry from the earliest one (or the last 90 days without one) to now, split into at most eight buckets.
+The Week / Month / Year switch selects the **current calendar period**, not a rolling window. Week runs Sunday to Saturday (the same first weekday as the date picker), Month is the 1st to the end of the month and Year is January to December. Totals only count entries dated up to now, "Avg per day" divides by the days elapsed so far, and the chart buckets are the days of the week, the weeks of the month (1–7, 8–14, …) and the months of the year. All keeps every month from the earliest one (or the last 90 days without one) to now, grouped into at most eight whole-month buckets labelled by their first month.
 
 ## App lock
 

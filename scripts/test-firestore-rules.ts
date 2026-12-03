@@ -19,6 +19,8 @@ const WORKSPACES = '/databases/(default)/documents/workspaces';
 const W1_PATH = `${WORKSPACES}/w1`;
 const W2_PATH = `${WORKSPACES}/w2`;
 const E1_PATH = `${W1_PATH}/entries/e1`;
+const D1_PATH = `${W1_PATH}/days/2026-11-20`;
+const M1_PATH = `${W1_PATH}/months/2026-11`;
 
 type Doc = Record<string, unknown>;
 type Auth = { uid: string; token: { email: string } };
@@ -102,6 +104,9 @@ function newWorkspace(owner = U1, memberUids: string[] = [owner], invited: strin
 function entry(uid = U2, overrides: Doc = {}): Doc {
   return { type: 'expense', amount: 500, category: 'food', note: '', date: NOW, createdBy: uid, createdAt: NOW, updatedAt: NOW, ...overrides };
 }
+
+const day: Doc = { income: 0, expense: 500, entries: 1, categories: { Food: 500 } };
+const month: Doc = { income: 1200, expense: 500, entries: 2, categories: { Food: 500 } };
 
 function withMember(ws: Doc, uid: string): Doc {
   return {
@@ -213,6 +218,24 @@ function buildCases(): RuleCase[] {
     test('DENY', 'member deletes workspace', 'delete', W1_PATH, MEMBER, { existing: W1 }),
     test('ALLOW', 'owner deletes workspace', 'delete', W1_PATH, OWNER, { existing: W1 }),
     test('DENY', 'stranger deletes workspace', 'delete', W1_PATH, STRANGER, { existing: W1 }),
+
+    test('ALLOW', 'member reads day totals', 'get', D1_PATH, MEMBER, { existing: day, ...getW1 }),
+    test('DENY', 'invited non-member reads month totals', 'get', M1_PATH, INVITED, { existing: month, ...getW1 }),
+    test('ALLOW', 'member creates day totals', 'create', D1_PATH, MEMBER, { incoming: day, ...getW1 }),
+    test('ALLOW', 'member creates day totals without categories', 'create', D1_PATH, MEMBER, { incoming: { income: 500, entries: 1 }, ...getW1 }),
+    test('ALLOW', 'member merges increments into day totals', 'update', D1_PATH, MEMBER, { incoming: { ...day, expense: 900, entries: 2 }, existing: day, ...getW1 }),
+    test('ALLOW', 'member creates month totals', 'create', M1_PATH, MEMBER, { incoming: { ...month, version: 1 }, ...getW1 }),
+    test('DENY', 'stranger creates day totals', 'create', D1_PATH, STRANGER, { incoming: day, ...getW1 }),
+    test('DENY', 'invited non-member creates day totals', 'create', D1_PATH, INVITED, { incoming: day, ...getW1 }),
+    test('DENY', 'day totals with a bad key', 'create', `${W1_PATH}/days/20261120`, MEMBER, { incoming: day, ...getW1 }),
+    test('DENY', 'day totals with a non-number amount', 'create', D1_PATH, MEMBER, { incoming: { ...day, income: '500' }, ...getW1 }),
+    test('DENY', 'day totals with an unknown category', 'create', D1_PATH, MEMBER, { incoming: { ...day, categories: { Crypto: 500 } }, ...getW1 }),
+    test('DENY', 'day totals with a non-number category amount', 'create', D1_PATH, MEMBER, { incoming: { ...day, categories: { Food: '500' } }, ...getW1 }),
+    test('DENY', 'day totals with an unexpected field', 'create', D1_PATH, MEMBER, { incoming: { ...day, note: 'x' }, ...getW1 }),
+    test('DENY', 'month totals with a non-number version', 'create', M1_PATH, MEMBER, { incoming: { ...month, version: '1' }, ...getW1 }),
+    test('DENY', 'member deletes day totals', 'delete', D1_PATH, MEMBER, { existing: day, ...getW1 }),
+    test('ALLOW', 'owner deletes day totals', 'delete', D1_PATH, OWNER, { existing: day, ...getW1 }),
+    test('DENY', 'stranger deletes month totals', 'delete', M1_PATH, STRANGER, { existing: month, ...getW1 }),
   ];
 }
 

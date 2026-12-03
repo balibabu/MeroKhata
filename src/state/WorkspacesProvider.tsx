@@ -10,12 +10,9 @@ import {
 } from 'react';
 import { describeError, getErrorCode } from '@/lib/errors';
 import { useRetryingSubscription } from '@/lib/useRetryingSubscription';
-import type { Entry } from '@/models/entry';
 import type { Workspace } from '@/models/workspace';
-import { observeEntries } from '@/services/firestore/entries';
 import { updateUserProfile } from '@/services/firestore/users';
 import { observeInvites, observeWorkspaces } from '@/services/firestore/workspaces';
-import { sortEntriesDescending } from '@/utils/groupEntries';
 import { useAuth } from './AuthProvider';
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
@@ -26,12 +23,8 @@ interface WorkspacesContextValue {
   status: LoadStatus;
   error: string | null;
   active: Workspace | null;
-  entries: Entry[];
-  entriesStatus: LoadStatus;
-  entriesError: string | null;
   selectWorkspace: (id: string) => void;
   retryWorkspaces: () => void;
-  retryEntries: () => void;
 }
 
 const WorkspacesContext = createContext<WorkspacesContextValue>({
@@ -40,12 +33,8 @@ const WorkspacesContext = createContext<WorkspacesContextValue>({
   status: 'loading',
   error: null,
   active: null,
-  entries: [],
-  entriesStatus: 'loading',
-  entriesError: null,
   selectWorkspace: () => {},
   retryWorkspaces: () => {},
-  retryEntries: () => {},
 });
 
 function reportListenerError(name: string, error: unknown): void {
@@ -65,11 +54,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [entriesStatus, setEntriesStatus] = useState<LoadStatus>('loading');
-  const [entriesError, setEntriesError] = useState<string | null>(null);
   const [workspacesRetry, retryWorkspaces] = useReducer(bump, 0);
-  const [entriesRetry, retryEntries] = useReducer(bump, 0);
 
   useEffect(() => {
     if (uid) {
@@ -77,12 +62,9 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     }
     setWorkspaces([]);
     setInvites([]);
-    setEntries([]);
     setSelectedId(null);
     setStatus('loading');
     setError(null);
-    setEntriesStatus('loading');
-    setEntriesError(null);
   }, [uid]);
 
   useEffect(() => {
@@ -147,51 +129,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     updateUserProfile(uid, { lastWorkspaceId: activeId });
   }, [activeId, uid, profile?.lastWorkspaceId]);
 
-  const subscribeEntries = useCallback(
-    (onNext: (next: Entry[]) => void, onError: (err: unknown) => void) => {
-      if (!activeId) {
-        throw new Error('Subscribed to entries without an active workspace.');
-      }
-      return observeEntries(activeId, onNext, onError);
-    },
-    [activeId],
-  );
-
-  const handleEntriesNext = useCallback((next: Entry[]) => {
-    setEntries(sortEntriesDescending(next));
-    setEntriesStatus('ready');
-  }, []);
-
-  const handleEntriesError = useCallback((err: unknown) => {
-    reportListenerError('entries', err);
-    setEntriesError(describeError(err));
-    setEntriesStatus('error');
-  }, []);
-
-  const handleEntriesRetry = useCallback(() => {
-    setEntriesStatus('loading');
-    setEntriesError(null);
-  }, []);
-
-  useRetryingSubscription<Entry[]>({
-    enabled: !!activeId && !!uid,
-    retryToken: entriesRetry,
-    subscribe: subscribeEntries,
-    onNext: handleEntriesNext,
-    onError: handleEntriesError,
-    onRetry: handleEntriesRetry,
-  });
-
   const selectWorkspace = useCallback((id: string) => setSelectedId(id), []);
-
-  useEffect(() => {
-    if (activeId) {
-      return;
-    }
-    setEntries([]);
-    setEntriesStatus('loading');
-    setEntriesError(null);
-  }, [activeId]);
 
   return (
     <WorkspacesContext.Provider
@@ -201,12 +139,8 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
         status,
         error,
         active,
-        entries,
-        entriesStatus,
-        entriesError,
         selectWorkspace,
         retryWorkspaces,
-        retryEntries,
       }}
     >
       {children}

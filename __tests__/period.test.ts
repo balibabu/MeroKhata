@@ -1,5 +1,12 @@
 import { dayKey } from '@/lib/dates';
-import { findBucket, getBuckets, getPeriodRange } from '@/utils/period';
+import {
+  dayKeysBetween,
+  expectedTotalsKeys,
+  findBucket,
+  getBuckets,
+  getPeriodRange,
+  monthKeysBetween,
+} from '@/utils/period';
 
 const now = new Date(2026, 10, 15, 14, 30);
 const anchor = new Date(2026, 9, 1, 9);
@@ -102,21 +109,118 @@ describe('getBuckets', () => {
     }
   });
 
-  it('splits all time into at most eight buckets from the anchor', () => {
+  it('uses one bucket per calendar month when all time is short', () => {
     const buckets = getBuckets('all', now, anchor);
-    expect(buckets).toHaveLength(8);
-    expect(buckets[0].start.getDate()).toBe(1);
-    expect(buckets[0].start.getMonth()).toBe(9);
-    expect(buckets[7].end.getDate()).toBe(16);
+    expect(buckets.map(bucket => bucket.label)).toEqual(['Oct ’26', 'Nov ’26']);
+    expect(dayKey(buckets[0].start)).toBe('2026-10-01');
+    expect(dayKey(buckets[0].end)).toBe('2026-11-01');
+    expect(dayKey(buckets[1].start)).toBe('2026-11-01');
+    expect(dayKey(buckets[1].end)).toBe('2026-12-01');
+  });
+
+  it('coalesces a long history into at most eight whole-month buckets', () => {
+    const buckets = getBuckets('all', now, new Date(2024, 0, 15));
+    expect(buckets).toHaveLength(7);
+    expect(buckets.map(bucket => bucket.label)).toEqual([
+      'Jan ’24',
+      'Jun ’24',
+      'Nov ’24',
+      'Apr ’25',
+      'Sep ’25',
+      'Feb ’26',
+      'Jul ’26',
+    ]);
+    expect(dayKey(buckets[0].start)).toBe('2024-01-01');
+    expect(dayKey(buckets[buckets.length - 1].end)).toBe('2026-12-01');
     for (let index = 1; index < buckets.length; index++) {
       expect(buckets[index].start.getTime()).toBe(buckets[index - 1].end.getTime());
     }
   });
 
-  it('falls back to a ninety day window without an anchor', () => {
+  it('falls back to the last few months without an anchor', () => {
     const buckets = getBuckets('all', now);
-    const span = buckets[buckets.length - 1].end.getTime() - buckets[0].start.getTime();
-    expect(Math.round(span / 86_400_000)).toBe(90);
+    expect(buckets.map(bucket => bucket.label)).toEqual(['Aug ’26', 'Sep ’26', 'Oct ’26', 'Nov ’26']);
+  });
+});
+
+describe('key ranges', () => {
+  it('lists the day keys from start to end inclusive', () => {
+    expect(dayKeysBetween(new Date(2026, 10, 28), new Date(2026, 11, 2))).toEqual([
+      '2026-11-28',
+      '2026-11-29',
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+    ]);
+  });
+
+  it('lists the month keys from start to end inclusive', () => {
+    expect(monthKeysBetween(new Date(2025, 10, 15), new Date(2026, 1, 1))).toEqual([
+      '2025-11',
+      '2025-12',
+      '2026-01',
+      '2026-02',
+    ]);
+  });
+});
+
+describe('expectedTotalsKeys', () => {
+  it('reads the days of the current week so far', () => {
+    expect(expectedTotalsKeys('week', now)).toEqual({ days: ['2026-11-15'], months: [] });
+    expect(expectedTotalsKeys('week', new Date(2026, 10, 18)).days).toEqual([
+      '2026-11-15',
+      '2026-11-16',
+      '2026-11-17',
+      '2026-11-18',
+    ]);
+  });
+
+  it('reads the days of the current month so far', () => {
+    const { days, months } = expectedTotalsKeys('month', now);
+    expect(days).toHaveLength(15);
+    expect(days[0]).toBe('2026-11-01');
+    expect(days[14]).toBe('2026-11-15');
+    expect(months).toEqual([]);
+  });
+
+  it('reads whole months for the year and days for the current one', () => {
+    const { days, months } = expectedTotalsKeys('year', now);
+    expect(months).toEqual([
+      '2026-01',
+      '2026-02',
+      '2026-03',
+      '2026-04',
+      '2026-05',
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+    ]);
+    expect(days).toHaveLength(15);
+  });
+
+  it('needs no month documents in January', () => {
+    expect(expectedTotalsKeys('year', new Date(2026, 0, 20))).toEqual({
+      days: dayKeysBetween(new Date(2026, 0, 1), new Date(2026, 0, 20)),
+      months: [],
+    });
+  });
+
+  it('reads every month since the workspace existed', () => {
+    expect(expectedTotalsKeys('all', now, new Date(2026, 9, 5))).toEqual({
+      days: dayKeysBetween(new Date(2026, 10, 1), now),
+      months: ['2026-10'],
+    });
+    expect(expectedTotalsKeys('all', now, new Date(2024, 0, 5)).months).toHaveLength(34);
+  });
+
+  it('reads no months when the workspace is in its first month', () => {
+    expect(expectedTotalsKeys('all', now, new Date(2026, 10, 5)).months).toEqual([]);
+  });
+
+  it('assumes a few months of history without a start date', () => {
+    expect(expectedTotalsKeys('all', now).months).toEqual(['2026-08', '2026-09', '2026-10']);
   });
 });
 

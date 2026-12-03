@@ -5,7 +5,6 @@ import { waitForPendingWrites } from '@react-native-firebase/firestore';
 import { ToastProvider } from '@/components';
 import { SyncBanner } from '@/features/shell/SyncBanner';
 import { SyncMonitor } from '@/features/shell/SyncMonitor';
-import type { Entry } from '@/models/entry';
 import type { Workspace } from '@/models/workspace';
 import { trackWrite } from '@/services/firestore/writes';
 import { AuthProvider, useAuth } from '@/state/AuthProvider';
@@ -19,7 +18,6 @@ const mockGetIdToken = jest.fn();
 const mockEnsureUserProfile = jest.fn();
 const mockObserveWorkspaces = jest.fn();
 const mockObserveInvites = jest.fn();
-const mockObserveEntries = jest.fn();
 const mockObserveUserProfile = jest.fn();
 const mockNetInfo = { isConnected: true as boolean | null, isInternetReachable: true as boolean | null };
 
@@ -51,10 +49,6 @@ jest.mock('@/services/firestore/workspaces', () => ({
   observeInvites: (...args: unknown[]) => mockObserveInvites(...args),
 }));
 
-jest.mock('@/services/firestore/entries', () => ({
-  observeEntries: (...args: unknown[]) => mockObserveEntries(...args),
-}));
-
 const workspace: Workspace = {
   id: 'ws-1',
   name: 'home',
@@ -65,19 +59,6 @@ const workspace: Workspace = {
   invitedEmails: [],
   stats: { income: 0, expense: 120, balance: -120, entries: 1 },
   createdAt: new Date(0),
-};
-
-const entry: Entry = {
-  id: 'e-1',
-  workspaceId: 'ws-1',
-  type: 'expense',
-  amount: 120,
-  category: 'Food',
-  note: 'Momo',
-  date: new Date(2026, 10, 20),
-  createdBy: 'uid-1',
-  createdAt: new Date(0),
-  updatedAt: new Date(0),
 };
 
 const profile = {
@@ -113,10 +94,6 @@ beforeEach(() => {
     onNext([]);
     return () => {};
   });
-  mockObserveEntries.mockReset().mockImplementation((_id, onNext) => {
-    onNext([entry]);
-    return () => {};
-  });
   mockObserveUserProfile.mockReset().mockImplementation((_uid, onNext) => {
     onNext(profile);
     return () => {};
@@ -149,17 +126,15 @@ function renderProviders() {
 }
 
 describe('cached data without a network round trip', () => {
-  it('loads workspaces and entries from listeners without refreshing the auth token', () => {
+  it('loads workspaces from listeners without refreshing the auth token', () => {
     const { renderer, current } = renderProviders();
     expect(current().workspaces.status).toBe('ready');
     expect(current().workspaces.active?.id).toBe('ws-1');
-    expect(current().workspaces.entriesStatus).toBe('ready');
-    expect(current().workspaces.entries.map(item => item.id)).toEqual(['e-1']);
     expect(current().auth.profile?.displayName).toBe('Tester');
     expect(current().auth.error).toBeNull();
     expect(mockGetIdToken).not.toHaveBeenCalled();
     expect(mockObserveWorkspaces).toHaveBeenCalledTimes(1);
-    expect(mockObserveEntries).toHaveBeenCalledWith('ws-1', expect.any(Function), expect.any(Function));
+    expect(mockObserveWorkspaces).toHaveBeenCalledWith('uid-1', expect.any(Function), expect.any(Function));
     unmount(renderer);
   });
 
