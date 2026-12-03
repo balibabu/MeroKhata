@@ -27,7 +27,7 @@ import { entriesRef, workspaceRef } from './refs';
 
 export type TotalsLevel = 'days' | 'months';
 
-export const TOTALS_VERSION = 1;
+export const TOTALS_VERSION = 2;
 
 interface RawTotals extends Totals {
   version?: number;
@@ -135,31 +135,35 @@ function accumulate(contributions: Contribution[], level: TotalsLevel): Map<stri
   return byKey;
 }
 
+type Delta = ReturnType<typeof increment>;
+
 export interface TotalsWrite {
   ref: DocumentReference;
-  data: Record<string, ReturnType<typeof increment>>;
+  data: Record<string, Delta | Record<string, Delta>>;
   options: SetOptions;
+}
+
+function deltas(values: Record<string, number>): Record<string, Delta> {
+  return Object.fromEntries(
+    Object.entries(values)
+      .filter(([, amount]) => amount !== 0)
+      .map(([key, amount]) => [key, increment(amount)]),
+  );
 }
 
 export function totalsWrites(workspaceId: string, contributions: Contribution[]): TotalsWrite[] {
   const writes: TotalsWrite[] = [];
   (['days', 'months'] as TotalsLevel[]).forEach(level => {
     accumulate(contributions, level).forEach((accumulator, key) => {
-      const data: Record<string, ReturnType<typeof increment>> = {};
-      if (accumulator.income !== 0) {
-        data.income = increment(accumulator.income);
-      }
-      if (accumulator.expense !== 0) {
-        data.expense = increment(accumulator.expense);
-      }
-      if (accumulator.entries !== 0) {
-        data.entries = increment(accumulator.entries);
-      }
-      accumulator.categories.forEach((amount, category) => {
-        if (amount !== 0) {
-          data[`categories.${category}`] = increment(amount);
-        }
+      const data: Record<string, Delta | Record<string, Delta>> = deltas({
+        income: accumulator.income,
+        expense: accumulator.expense,
+        entries: accumulator.entries,
       });
+      const categories = deltas(Object.fromEntries(accumulator.categories));
+      if (Object.keys(categories).length > 0) {
+        data.categories = categories;
+      }
       if (Object.keys(data).length === 0) {
         return;
       }

@@ -28,6 +28,8 @@ import type { Entry } from '@/models/entry';
 
 const expense = { date: new Date(2026, 10, 20, 12), type: 'expense' as const, amount: 120, category: 'Food', note: '' };
 const income = { date: new Date(2026, 10, 20, 9), type: 'income' as const, amount: 2800, category: 'Salary', note: '' };
+const totalsFields = ['income', 'expense', 'entries', 'version', 'categories'];
+const expenseCategoryKeys = ['Food', 'Transport', 'Shopping', 'Bills', 'Fun', 'Health', 'Education', 'Travel', 'Home', 'Other'];
 
 function entryDoc(id: string, data: Record<string, unknown>) {
   return { id, data: () => ({ createdBy: 'u1', createdAt: new Date(2026, 10, 20), updatedAt: new Date(2026, 10, 20), ...data }) };
@@ -35,6 +37,18 @@ function entryDoc(id: string, data: Record<string, unknown>) {
 
 function writesFor(contributions: Parameters<typeof totalsWrites>[1]) {
   return totalsWrites('ws-1', contributions).map(write => ({ id: write.ref.id, data: write.data, merge: (write.options as { merge?: boolean }).merge }));
+}
+
+function storedAsBySet(value: unknown): unknown {
+  if (value && typeof value === 'object' && 'increment' in (value as Record<string, unknown>)) {
+    return (value as { increment: number }).increment;
+  }
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [key, storedAsBySet(child)]));
+}
+
+function satisfiesTotalsRules(data: Record<string, unknown>): boolean {
+  const categories = data.categories as Record<string, unknown> | undefined;
+  return Object.keys(data).every(key => totalsFields.includes(key)) && (!categories || Object.keys(categories).every(key => expenseCategoryKeys.includes(key)));
 }
 
 beforeEach(() => {
@@ -72,7 +86,8 @@ describe('toTotalsSnapshot', () => {
 
   it('only trusts documents written by the current builder', () => {
     expect(toTotalsSnapshot({ income: 5, expense: 1, entries: 1, categories: {} }).built).toBe(false);
-    expect(toTotalsSnapshot({ income: 5, expense: 1, entries: 1, categories: {}, version: 1 }).built).toBe(true);
+    expect(toTotalsSnapshot({ income: 5, expense: 1, entries: 1, categories: {}, version: 1 }).built).toBe(false);
+    expect(toTotalsSnapshot({ income: 5, expense: 1, entries: 1, categories: {}, version: 2 }).built).toBe(true);
   });
 });
 
@@ -81,12 +96,12 @@ describe('totalsWrites', () => {
     expect(writesFor([contributionOf(expense, 1)])).toEqual([
       {
         id: '2026-11-20',
-        data: { expense: { increment: 120 }, entries: { increment: 1 }, 'categories.Food': { increment: 120 } },
+        data: { expense: { increment: 120 }, entries: { increment: 1 }, categories: { Food: { increment: 120 } } },
         merge: true,
       },
       {
         id: '2026-11',
-        data: { expense: { increment: 120 }, entries: { increment: 1 }, 'categories.Food': { increment: 120 } },
+        data: { expense: { increment: 120 }, entries: { increment: 1 }, categories: { Food: { increment: 120 } } },
         merge: true,
       },
     ]);
@@ -101,7 +116,18 @@ describe('totalsWrites', () => {
 
   it('normalises unknown categories to Other', () => {
     const writes = writesFor([contributionOf({ ...expense, category: 'Mystery' }, 1)]);
-    expect(writes[0].data['categories.Other']).toEqual({ increment: 120 });
+    expect(writes[0].data.categories).toEqual({ Other: { increment: 120 } });
+  });
+
+  it('stores fields the rules accept, because set() keeps every key literal', () => {
+    const writes = totalsWrites('ws-1', [contributionOf(expense, 1), contributionOf(income, 1), contributionOf({ ...expense, category: 'Mystery' }, 1)]);
+    expect(writes.length).toBe(2);
+    for (const write of writes) {
+      const stored = storedAsBySet(write.data) as Record<string, unknown>;
+      expect(Object.keys(stored).some(key => key.includes('.'))).toBe(false);
+      expect(satisfiesTotalsRules(stored)).toBe(true);
+      expect(stored.categories).toEqual({ Food: 120, Other: 120 });
+    }
   });
 
   it('nets an edit that stays on the same day into one write per level', () => {
@@ -109,7 +135,7 @@ describe('totalsWrites', () => {
     expect(writes.map(write => write.id)).toEqual(['2026-11-20', '2026-11']);
     expect(writes[0].data).toEqual({
       expense: { increment: 60 },
-      'categories.Food': { increment: 60 },
+      categories: { Food: { increment: 60 } },
     });
   });
 
@@ -138,8 +164,8 @@ describe('entry writes maintain the totals', () => {
     await deleteEntry('ws-1', entry);
     const sets = (batch.set as jest.Mock).mock.calls.map(call => [call[0].id, call[1], call[2].merge]);
     expect(sets).toEqual([
-      ['2026-11-20', { expense: { increment: -120 }, entries: { increment: -1 }, 'categories.Food': { increment: -120 } }, true],
-      ['2026-11', { expense: { increment: -120 }, entries: { increment: -1 }, 'categories.Food': { increment: -120 } }, true],
+      ['2026-11-20', { expense: { increment: -120 }, entries: { increment: -1 }, categories: { Food: { increment: -120 } } }, true],
+      ['2026-11', { expense: { increment: -120 }, entries: { increment: -1 }, categories: { Food: { increment: -120 } } }, true],
     ]);
   });
 
@@ -151,7 +177,7 @@ describe('entry writes maintain the totals', () => {
     expect(month[1]).toEqual({
       income: { increment: -2800 },
       expense: { increment: 2800 },
-      'categories.Shopping': { increment: 2800 },
+      categories: { Shopping: { increment: 2800 } },
     });
   });
 
@@ -185,8 +211,8 @@ describe('observeTotals', () => {
     (onSnapshot as jest.Mock).mockImplementation((_target, onNext) => {
       onNext({
         docs: [
-          { id: '2026-11-14', data: () => ({ income: 1, expense: 2, entries: 3, categories: { Food: 2 }, version: 1 }) },
-          { id: '2026-11-15', data: () => ({ expense: 5, entries: 1, categories: {} }) },
+          { id: '2026-11-14', data: () => ({ income: 1, expense: 2, entries: 3, categories: { Food: 2 }, version: 2 }) },
+          { id: '2026-11-15', data: () => ({ expense: 5, entries: 1, categories: {}, version: 1 }) },
         ],
       });
       return () => {};
@@ -237,15 +263,30 @@ describe('buildTotals', () => {
       expense: 160,
       entries: 3,
       categories: { Food: 120, Other: 40 },
-      version: 1,
+      version: 2,
     });
   });
 
   it('leaves a document alone once it is built', async () => {
-    const transaction = transactionWith({ income: 1, expense: 2, entries: 3, categories: {}, version: 1 });
+    const transaction = transactionWith({ income: 1, expense: 2, entries: 3, categories: {}, version: 2 });
     await expect(buildTotals('ws-1', 'months', '2026-11')).resolves.toBe(false);
     expect(getDocs).not.toHaveBeenCalled();
     expect(transaction.set).not.toHaveBeenCalled();
+  });
+
+  it('rebuilds a document stamped by an older builder', async () => {
+    const transaction = transactionWith({ income: 0, expense: 0, entries: 0, categories: {}, version: 1 });
+    (getDocs as jest.Mock).mockResolvedValue({
+      docs: [entryDoc('a', { type: 'expense', amount: 120, category: 'Food', note: '', date: new Date(2026, 10, 20, 12) })],
+    });
+    await expect(buildTotals('ws-1', 'days', '2026-11-20')).resolves.toBe(true);
+    expect(transaction.set).toHaveBeenCalledWith(totalsRef('ws-1', 'days', '2026-11-20'), {
+      income: 0,
+      expense: 120,
+      entries: 1,
+      categories: { Food: 120 },
+      version: 2,
+    });
   });
 });
 
@@ -264,9 +305,16 @@ describe('ensureTotals', () => {
   });
 
   it('trusts a built document from the cache without a transaction', async () => {
-    (getDocFromCache as jest.Mock).mockResolvedValue({ exists: () => true, data: () => ({ version: 1 }) });
+    (getDocFromCache as jest.Mock).mockResolvedValue({ exists: () => true, data: () => ({ version: 2 }) });
     await expect(ensureTotals('ws-1', 'days', '2026-11-20')).resolves.toBe(false);
     expect(runTransaction).not.toHaveBeenCalled();
+  });
+
+  it('rebuilds a document from the cache that an older builder stamped', async () => {
+    (getDocFromCache as jest.Mock).mockResolvedValue({ exists: () => true, data: () => ({ version: 1 }) });
+    const transaction = { get: jest.fn(() => Promise.resolve({ data: () => ({ version: 1 }) })), set: jest.fn() };
+    (runTransaction as jest.Mock).mockImplementation((_db, update) => update(transaction));
+    await expect(ensureTotals('ws-1', 'days', '2026-11-20')).resolves.toBe(true);
   });
 
   it('stays quiet when offline and reports other failures', async () => {
