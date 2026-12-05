@@ -16,6 +16,7 @@ const mockInsets = { top: 48, right: 0, bottom: 48, left: 0 };
 const mockKeyboardListeners: Record<string, () => void> = {};
 let mockLastModalProps: Record<string, unknown> = {};
 let mockDismiss: jest.Mock = jest.fn();
+let mockRefDismiss: jest.Mock = jest.fn();
 
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
@@ -30,7 +31,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
     BottomSheetModalProvider: ({ children }: { children: React.ReactNode }) => children,
     BottomSheetModal: forwardRef((props: Record<string, unknown>, ref: unknown) => {
       mockLastModalProps = props;
-      useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }), []);
+      useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: mockRefDismiss }), []);
       return createElement(NativeView, { testID: 'sheet-modal' }, props.children);
     }),
     BottomSheetScrollView: ({ contentContainerStyle, children }: Record<string, unknown>) =>
@@ -55,6 +56,7 @@ beforeEach(() => {
     delete mockKeyboardListeners[key];
   }
   mockDismiss = jest.fn();
+  mockRefDismiss = jest.fn();
   jest.spyOn(Keyboard, 'addListener').mockImplementation((type, listener) => {
     mockKeyboardListeners[type] = listener as () => void;
     return { remove: jest.fn() } as unknown as ReturnType<typeof Keyboard.addListener>;
@@ -208,8 +210,8 @@ describe('Sheet under edge-to-edge', () => {
     ReactTestRenderer.act(() => {
       closeButton(renderer)?.props.onPress();
     });
-    expect(mockDismiss).toHaveBeenCalledTimes(1);
-    expect(mockDismiss).toHaveBeenCalledWith('test');
+    expect(mockRefDismiss).toHaveBeenCalledTimes(1);
+    expect(mockDismiss).not.toHaveBeenCalled();
     expect(renderer.root.findAll(node => node.type === Text && node.props.children === 'Cancel')).toHaveLength(0);
     unmount(renderer);
   });

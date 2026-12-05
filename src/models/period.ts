@@ -11,3 +11,9 @@ export const periodOptions: PeriodOption[] = [
   { value: 'year', label: 'Year' },
   { value: 'all', label: 'All' },
 ];
+
+export const defaultPeriodKey: PeriodKey = 'month';
+
+export function isPeriodKey(value: unknown): value is PeriodKey {
+  return periodOptions.some(option => option.value === value);
+}

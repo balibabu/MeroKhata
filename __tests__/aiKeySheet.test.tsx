@@ -29,6 +29,10 @@ const mockGemini = { resolveModels: jest.fn(), generate: jest.fn(), listModels: 
 jest.mock('@/services/ai/gemini', () => ({
   ...jest.requireActual('@/services/ai/gemini'),
   createGeminiClient: () => ({ generate: mockGemini.generate, listModels: mockGemini.listModels }),
+}));
+
+jest.mock('@/services/ai/models', () => ({
+  ...jest.requireActual('@/services/ai/models'),
   resolveModels: (...args: unknown[]) => mockGemini.resolveModels(...args),
 }));
 

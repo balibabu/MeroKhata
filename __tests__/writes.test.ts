@@ -206,6 +206,7 @@ describe('ensureUserProfile', () => {
       displayName: 'Tester',
       email: 'test@gmail.com',
       theme: 'system',
+      dashboardPeriod: 'month',
       lastWorkspaceId: null,
     });
     expect(pendingWrites()).toBe(1);

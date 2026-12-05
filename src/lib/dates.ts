@@ -118,6 +118,10 @@ export function formatShortDate(date: Date, now: Date = new Date()): string {
   return date.getFullYear() === now.getFullYear() ? base : `${base} ${date.getFullYear()}`;
 }
 
+export function formatDateWithYear(date: Date): string {
+  return `${date.getDate()} ${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+}
+
 export function formatLongDate(date: Date): string {
   return `${weekdayNames[date.getDay()]}, ${date.getDate()} ${
     monthNames[date.getMonth()]

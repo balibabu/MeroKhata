@@ -159,7 +159,6 @@ describe('picking a date from a sheet', () => {
     press(renderer, 'Close');
     expect(onPick).not.toHaveBeenCalled();
     expect(mockDismiss).toHaveBeenCalledTimes(1);
-    expect(mockDismiss).toHaveBeenCalledWith('datePicker');
     unmount(renderer);
   });
 

@@ -1,4 +1,5 @@
 import type { Entry, EntryType } from '@/models/entry';
+import { defaultPeriodKey, isPeriodKey } from '@/models/period';
 import type { Member, Workspace, WorkspaceStats } from '@/models/workspace';
 import type { UserProfile } from '@/models/user';
 import type { ThemePreference } from '@/theme/theme';
@@ -50,6 +51,7 @@ export interface RawUser {
   displayName?: string;
   email?: string;
   theme?: string;
+  dashboardPeriod?: string;
   lastWorkspaceId?: string | null;
   createdAt?: RawDate;
 }
@@ -137,6 +139,7 @@ export function toUserProfile(uid: string, raw: RawUser): UserProfile {
     theme: themePreferences.includes(raw.theme as ThemePreference)
       ? (raw.theme as ThemePreference)
       : 'system',
+    dashboardPeriod: isPeriodKey(raw.dashboardPeriod) ? raw.dashboardPeriod : defaultPeriodKey,
     lastWorkspaceId: raw.lastWorkspaceId ?? null,
     createdAt: toDate(raw.createdAt),
   };

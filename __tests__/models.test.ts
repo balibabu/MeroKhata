@@ -120,10 +120,13 @@ describe('converters', () => {
     expect(toEntry('e3', 'ws1', {}).category).toBe('Other');
   });
 
-  it('converts user profiles and validates the theme', () => {
+  it('converts user profiles and validates the theme and the dashboard period', () => {
     const profile = toUserProfile('u1', { displayName: 'Alex', email: 'a@b.c', theme: 'dark' });
     expect(profile.theme).toBe('dark');
     expect(toUserProfile('u1', { theme: 'neon' }).theme).toBe('system');
+    expect(toUserProfile('u1', { dashboardPeriod: 'week' }).dashboardPeriod).toBe('week');
+    expect(toUserProfile('u1', { dashboardPeriod: 'decade' }).dashboardPeriod).toBe('month');
+    expect(toUserProfile('u1', {}).dashboardPeriod).toBe('month');
     expect(toUserProfile('u1', {}).lastWorkspaceId).toBeNull();
   });
 });

@@ -2,7 +2,8 @@ import { Pressable, View } from 'react-native';
 import type { Workspace } from '@/models/workspace';
 import { useTheme } from '@/theme/ThemeContext';
 import { formatMoney } from '@/lib/money';
-import { describeMembers } from '@/utils/members';
+import { describeMembers, isOwner } from '@/utils/members';
+import { useAuth } from '@/state/AuthProvider';
 import { useSheets } from '@/features/shell/SheetsContext';
 import { AppText, Card, EmojiBadge, Icon } from '@/components';
 
@@ -14,7 +15,9 @@ interface WorkspaceCardProps {
 
 export function WorkspaceCard({ workspace, active, onOpen }: WorkspaceCardProps) {
   const theme = useTheme();
+  const { user } = useAuth();
   const { openWorkspaceMenu } = useSheets();
+  const owned = user ? isOwner(workspace, user.uid) : false;
 
   return (
     <Card
@@ -33,6 +36,11 @@ export function WorkspaceCard({ workspace, active, onOpen }: WorkspaceCardProps)
           <AppText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
             {workspace.name}
           </AppText>
+          {owned ? (
+            <View accessible accessibilityLabel="You own this workspace">
+              <Icon name="crown" size={14} color="accent" />
+            </View>
+          ) : null}
           {active ? <Icon name="check" size={16} color="accent" /> : null}
         </View>
         <AppText variant="label" color="muted" numberOfLines={1}>

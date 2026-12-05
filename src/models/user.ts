@@ -1,3 +1,4 @@
+import type { PeriodKey } from './period';
 import type { ThemePreference } from '../theme/theme';
 
 export interface UserProfile {
@@ -5,6 +6,7 @@ export interface UserProfile {
   displayName: string;
   email: string;
   theme: ThemePreference;
+  dashboardPeriod: PeriodKey;
   lastWorkspaceId: string | null;
   createdAt: Date;
 }

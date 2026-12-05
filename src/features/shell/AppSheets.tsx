@@ -2,6 +2,7 @@ import { CreateWorkspaceSheet } from '@/features/workspace/CreateWorkspaceSheet'
 import { MembersSheet } from '@/features/workspace/MembersSheet';
 import { WorkspaceMenuSheet } from '@/features/workspace/WorkspaceMenuSheet';
 import { DatePickerSheet } from '@/features/entries/DatePickerSheet';
+import { DateFilterSheet } from '@/features/entries/DateFilterSheet';
 import { EntryActionsSheet } from '@/features/entries/EntryActionsSheet';
 import { EntrySheet } from '@/features/entries/EntrySheet';
 import { EditProfileSheet } from '@/features/settings/EditProfileSheet';
@@ -14,6 +15,7 @@ export function AppSheets() {
       <EntrySheet />
       <EntryActionsSheet />
       <DatePickerSheet />
+      <DateFilterSheet />
       <CreateWorkspaceSheet />
       <WorkspaceMenuSheet />
       <MembersSheet />

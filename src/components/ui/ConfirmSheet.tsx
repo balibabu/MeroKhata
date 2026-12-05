@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -14,7 +15,10 @@ import { Button } from './Button';
 import { Input } from './Input';
 import { AppText } from './AppText';
 import { SheetInputProvider } from './SheetInputContext';
+import { useSheetRegistry } from './SheetRegistry';
 import { SHEET_KEYBOARD_INPUT_MODE, useSheetBottomPadding } from './sheetInsets';
+
+const SHEET_NAME = 'confirm';
 
 export interface ConfirmOptions {
   title: string;
@@ -50,45 +54,54 @@ type Pending =
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const ref = useRef<BottomSheetModal>(null);
+  const { register, present, dismiss, dismissed } = useSheetRegistry();
   const [pending, setPending] = useState<Pending | null>(null);
   const [secret, setSecret] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pendingRef = useRef<Pending | null>(null);
 
-  const present = useCallback((next: Pending) => {
-    pendingRef.current = next;
-    setPending(next);
-    setSecret('');
-    setError(null);
-    setBusy(false);
-    ref.current?.present();
-  }, []);
+  useEffect(() => register(SHEET_NAME, ref), [register]);
 
-  const settle = useCallback((value: boolean | string | null) => {
-    const current = pendingRef.current;
-    pendingRef.current = null;
-    ref.current?.dismiss();
-    if (!current) {
-      return;
-    }
-    if (current.kind === 'confirm') {
-      current.resolve(value === true);
-    } else {
-      current.resolve(typeof value === 'string' ? value : null);
-    }
-  }, []);
+  const settle = useCallback(
+    (value: boolean | string | null) => {
+      const current = pendingRef.current;
+      pendingRef.current = null;
+      dismiss(SHEET_NAME);
+      if (!current) {
+        return;
+      }
+      if (current.kind === 'confirm') {
+        current.resolve(value === true);
+      } else {
+        current.resolve(typeof value === 'string' ? value : null);
+      }
+    },
+    [dismiss],
+  );
+
+  const show = useCallback(
+    (next: Pending) => {
+      pendingRef.current = next;
+      setPending(next);
+      setSecret('');
+      setError(null);
+      setBusy(false);
+      present(SHEET_NAME);
+    },
+    [present],
+  );
 
   const confirm = useCallback(
     (options: ConfirmOptions) =>
-      new Promise<boolean>(resolve => present({ kind: 'confirm', options, resolve })),
-    [present],
+      new Promise<boolean>(resolve => show({ kind: 'confirm', options, resolve })),
+    [show],
   );
 
   const promptSecret = useCallback(
     (options: SecretPromptOptions) =>
-      new Promise<string | null>(resolve => present({ kind: 'secret', options, resolve })),
-    [present],
+      new Promise<string | null>(resolve => show({ kind: 'secret', options, resolve })),
+    [show],
   );
 
   const submitSecret = useCallback(async () => {
@@ -131,7 +144,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       <BottomSheetModal
         ref={ref}
-        name="confirm"
+        name={SHEET_NAME}
         stackBehavior="push"
         enableDynamicSizing
         enablePanDownToClose
@@ -146,6 +159,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           borderTopRightRadius: theme.radius.sheet,
         }}
         onDismiss={() => {
+          dismissed(SHEET_NAME);
           if (pendingRef.current) {
             settle(null);
           }

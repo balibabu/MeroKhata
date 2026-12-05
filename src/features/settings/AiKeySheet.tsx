@@ -4,7 +4,8 @@ import { useBottomSheetModal } from '@gorhom/bottom-sheet';
 import { AppText, Button, Input, Sheet, useToast } from '@/components';
 import { SHEET_NAMES } from '@/features/shell/SheetsContext';
 import { describeError } from '@/lib/errors';
-import { createGeminiClient, resolveModels } from '@/services/ai/gemini';
+import { createGeminiClient } from '@/services/ai/gemini';
+import { resolveModels } from '@/services/ai/models';
 import { useAiSettings } from '@/state/AiSettingsProvider';
 import { useTheme } from '@/theme/ThemeContext';
 

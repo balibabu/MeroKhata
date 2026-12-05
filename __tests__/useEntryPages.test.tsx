@@ -3,6 +3,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import type { Entry } from '@/models/entry';
 import type { EntryPageItem } from '@/services/firestore/entryPages';
 import { useEntryPages, type EntryPages } from '@/state/useEntryPages';
+import type { DateRange } from '@/utils/dateRange';
 
 const mockObservePage = jest.fn();
 const mockObserveGap = jest.fn();
@@ -22,6 +23,7 @@ interface Subscription {
   anchor: EntryPageItem | null;
   onNext: ItemsListener;
   onError: ErrorListener;
+  range: DateRange | null;
   unsubscribe: jest.Mock;
 }
 
@@ -37,8 +39,8 @@ const subscriptions: Subscription[] = [];
 const gaps: GapSubscription[] = [];
 let current!: EntryPages;
 
-function Probe({ workspaceId }: { workspaceId: string | null }) {
-  current = useEntryPages(workspaceId);
+function Probe({ workspaceId, range = null }: { workspaceId: string | null; range?: DateRange | null }) {
+  current = useEntryPages(workspaceId, range);
   return null;
 }
 
@@ -65,10 +67,10 @@ function pageItems(prefix: string, count: number, firstDay: number): EntryPageIt
 
 const act = (fn: () => void) => ReactTestRenderer.act(fn);
 
-function render(workspaceId: string | null) {
+function render(workspaceId: string | null, range: DateRange | null = null) {
   let renderer!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
-    renderer = ReactTestRenderer.create(<Probe workspaceId={workspaceId} />);
+    renderer = ReactTestRenderer.create(<Probe workspaceId={workspaceId} range={range} />);
   });
   return renderer;
 }
@@ -80,8 +82,8 @@ function ids(): string[] {
 beforeEach(() => {
   subscriptions.length = 0;
   gaps.length = 0;
-  mockObservePage.mockReset().mockImplementation((workspaceId, page, anchor, onNext, onError) => {
-    const subscription: Subscription = { workspaceId, page, anchor, onNext, onError, unsubscribe: jest.fn() };
+  mockObservePage.mockReset().mockImplementation((workspaceId, page, anchor, onNext, onError, range) => {
+    const subscription: Subscription = { workspaceId, page, anchor, onNext, onError, range, unsubscribe: jest.fn() };
     subscriptions.push(subscription);
     return subscription.unsubscribe;
   });
@@ -217,6 +219,38 @@ describe('useEntryPages', () => {
     act(() => subscriptions[2].onNext(pageItems('q0', 2, 1)));
     expect(ids()).toEqual(['q0-0', 'q0-1']);
     expect(current.hasMore).toBe(false);
+    act(() => renderer.unmount());
+  });
+
+  it('queries within the date range and starts over when the range changes', () => {
+    const range: DateRange = { from: new Date(2026, 10, 1), to: null };
+    const renderer = render('ws-1', range);
+    expect(subscriptions[0].range).toBe(range);
+    act(() => subscriptions[0].onNext(pageItems('p0', 2, 5)));
+    expect(ids()).toEqual(['p0-0', 'p0-1']);
+
+    const next: DateRange = { from: new Date(2026, 10, 1), to: new Date(2026, 10, 20) };
+    act(() => renderer.update(<Probe workspaceId="ws-1" range={next} />));
+    expect(subscriptions[0].unsubscribe).toHaveBeenCalled();
+    expect(subscriptions).toHaveLength(2);
+    expect(subscriptions[1].page).toBe(0);
+    expect(subscriptions[1].range).toBe(next);
+    expect(current.status).toBe('loading');
+    expect(current.entries).toEqual([]);
+    act(() => subscriptions[1].onNext(pageItems('p1', 2, 5)));
+    expect(ids()).toEqual(['p1-0', 'p1-1']);
+    act(() => renderer.unmount());
+  });
+
+  it('keeps the subscription when an equal range arrives as a new object', () => {
+    const renderer = render('ws-1', { from: new Date(2026, 10, 1), to: null });
+    act(() =>
+      renderer.update(
+        <Probe workspaceId="ws-1" range={{ from: new Date(2026, 10, 1), to: null }} />,
+      ),
+    );
+    expect(subscriptions).toHaveLength(1);
+    expect(subscriptions[0].unsubscribe).not.toHaveBeenCalled();
     act(() => renderer.unmount());
   });
 });

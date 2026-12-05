@@ -66,6 +66,7 @@ const profile = {
   displayName: 'Tester',
   email: 'test@gmail.com',
   theme: 'system' as const,
+  dashboardPeriod: 'month' as const,
   lastWorkspaceId: 'ws-1',
   createdAt: new Date(0),
 };

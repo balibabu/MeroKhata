@@ -146,9 +146,11 @@ describe('Input inside the confirm sheet', () => {
     await ReactTestRenderer.act(async () => {
       renderer = ReactTestRenderer.create(
         <ThemeProvider preference="light">
-          <ConfirmProvider>
-            <SecretPrompt />
-          </ConfirmProvider>
+          <SheetRegistryProvider>
+            <ConfirmProvider>
+              <SecretPrompt />
+            </ConfirmProvider>
+          </SheetRegistryProvider>
         </ThemeProvider>,
       );
     });

@@ -1,6 +1,7 @@
 import type { User } from '@react-native-firebase/auth';
 import { doc, getDoc, getDocFromCache, onSnapshot, serverTimestamp, setDoc, updateDoc } from '@react-native-firebase/firestore';
 import { db } from '@/lib/firebase';
+import { defaultPeriodKey } from '@/models/period';
 import type { UserProfile } from '@/models/user';
 import { toUserProfile, type RawUser } from './converters';
 import { trackWrite } from './writes';
@@ -29,6 +30,7 @@ function newProfileData(user: User) {
     displayName: user.displayName || '',
     email: user.email ?? '',
     theme: 'system',
+    dashboardPeriod: defaultPeriodKey,
     lastWorkspaceId: null,
   };
 }
@@ -46,7 +48,7 @@ export function observeUserProfile(
 }
 
 export type UserProfilePatch = Partial<
-  Pick<UserProfile, 'displayName' | 'theme' | 'lastWorkspaceId'>
+  Pick<UserProfile, 'displayName' | 'theme' | 'dashboardPeriod' | 'lastWorkspaceId'>
 >;
 
 export function updateUserProfile(uid: string, patch: UserProfilePatch): void {

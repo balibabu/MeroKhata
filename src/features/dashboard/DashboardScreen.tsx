@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText, Card, EmptyState, Screen, Segment, Spinner } from '@/components';
 import { useTheme } from '@/theme/ThemeContext';
 import { useWorkspaces } from '@/state/WorkspacesProvider';
+import { usePreferences } from '@/state/PreferencesProvider';
 import { periodOptions, type PeriodKey } from '@/models/period';
 import { useSheets } from '@/features/shell/SheetsContext';
 import { SyncBanner } from '@/features/shell/SyncBanner';
@@ -18,8 +18,8 @@ export function DashboardScreen() {
   const { active, resolving } = useWorkspaces();
   const { openCreateEntry, openCreateWorkspace } = useSheets();
   const { colors } = useTheme();
-  const [period, setPeriod] = useState<PeriodKey>('month');
-  const { summary, status, error, retry } = usePeriodSummary(active, period);
+  const { dashboardPeriod, setDashboardPeriod } = usePreferences();
+  const { summary, status, error, retry } = usePeriodSummary(active, dashboardPeriod);
 
   if (!active) {
     return (
@@ -44,7 +44,7 @@ export function DashboardScreen() {
       <SyncBanner style={{ marginBottom: 12 }} />
       <DashboardHeader />
       <View style={{ marginVertical: 16 }}>
-        <Segment<PeriodKey> options={periodOptions} value={period} onChange={setPeriod} />
+        <Segment<PeriodKey> options={periodOptions} value={dashboardPeriod} onChange={setDashboardPeriod} />
       </View>
       {status === 'loading' ? (
         <Spinner label="Loading summary" />

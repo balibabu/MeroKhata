@@ -1,4 +1,5 @@
-import { AiError, createGeminiClient, httpToAiError, pickModels, resolveModels, type FetchLike, type ModelInfo } from '@/services/ai/gemini';
+import { AiError, createGeminiClient, httpToAiError, type FetchLike, type ModelInfo } from '@/services/ai/gemini';
+import { pickModels, resolveModels } from '@/services/ai/models';
 
 type Reply = { status: number; body: unknown } | { hang: true };
 

@@ -100,6 +100,12 @@ function hasText(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
   return textNodes(renderer, text).length > 0;
 }
 
+function ownerMarks(renderer: ReactTestRenderer.ReactTestRenderer) {
+  return renderer.root.findAll(
+    node => typeof node.type === 'string' && node.props.accessibilityLabel === 'You own this workspace',
+  );
+}
+
 function pressText(renderer: ReactTestRenderer.ReactTestRenderer, label: string) {
   const [node] = textNodes(renderer, label);
   if (!node) {
@@ -148,16 +154,16 @@ async function renderMenu() {
   await ReactTestRenderer.act(async () => {
     renderer = ReactTestRenderer.create(
       <ThemeProvider preference="light">
-        <ToastProvider>
-          <ConfirmProvider>
-            <SheetRegistryProvider>
+        <SheetRegistryProvider>
+          <ToastProvider>
+            <ConfirmProvider>
               <SheetsProvider>
                 <Probe onSheets={value => (sheets = value)} />
                 <WorkspaceMenuSheet />
               </SheetsProvider>
-            </SheetRegistryProvider>
-          </ConfirmProvider>
-        </ToastProvider>
+            </ConfirmProvider>
+          </ToastProvider>
+        </SheetRegistryProvider>
       </ThemeProvider>,
     );
   });
@@ -227,6 +233,19 @@ describe('WorkspaceCard', () => {
       inactive.root.findAll(node => isPressable(node) && node.props.accessibilityLabel === 'Options for home'),
     ).toHaveLength(1);
     unmount(inactive);
+  });
+
+  it('marks workspaces the signed-in user owns without changing the member count', () => {
+    const owned = renderCard(false);
+    expect(ownerMarks(owned)).toHaveLength(1);
+    expect(hasText(owned, '2 members')).toBe(true);
+    unmount(owned);
+
+    mockAuthUser.user = { uid: 'member-1' };
+    const shared = renderCard(false);
+    expect(ownerMarks(shared)).toHaveLength(0);
+    expect(hasText(shared, '2 members')).toBe(true);
+    unmount(shared);
   });
 
   it('opens the workspace menu from the options button', () => {

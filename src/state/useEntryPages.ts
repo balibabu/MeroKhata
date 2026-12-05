@@ -10,6 +10,7 @@ import {
   type EntryPageItem,
 } from '@/services/firestore/entryPages';
 import { compareEntries } from '@/utils/groupEntries';
+import { dateRangeKey, type DateRange } from '@/utils/dateRange';
 import type { LoadStatus } from './WorkspacesProvider';
 
 export type PagesStatus = LoadStatus | 'idle';
@@ -63,14 +64,17 @@ function withPage(pages: Page[], index: number, patch: Partial<Page>): Page[] {
   return pages[index] ? pages.map((page, i) => (i === index ? { ...page, ...patch } : page)) : pages;
 }
 
-export function useEntryPages(workspaceId: string | null): EntryPages {
+export function useEntryPages(workspaceId: string | null, range: DateRange | null = null): EntryPages {
   const [pages, setPages] = useState<Page[]>([]);
   const [gapItems, setGapItems] = useState<Record<string, EntryPageItem[]>>({});
   const [resetToken, reset] = useReducer(bump, 0);
   const pagesRef = useRef<Page[]>([]);
   const subscriptions = useRef(new Map<string, Unsubscribe>());
   const gapAnchors = useRef(new Map<string, string>());
+  const rangeRef = useRef(range);
   pagesRef.current = pages;
+  rangeRef.current = range;
+  const rangeKey = dateRangeKey(range);
 
   const detach = useCallback((key: string) => {
     subscriptions.current.get(key)?.();
@@ -106,6 +110,7 @@ export function useEntryPages(workspaceId: string | null): EntryPages {
         anchor,
         items => setPages(current => withPage(current, index, { items, error: null, loaded: true })),
         error => setPages(current => withPage(current, index, { error: describeError(error), loaded: true })),
+        rangeRef.current,
       );
       subscriptions.current.set(`page:${index}`, unsubscribe);
     },
@@ -120,7 +125,7 @@ export function useEntryPages(workspaceId: string | null): EntryPages {
       attachPage(0);
     }
     return detachAll;
-  }, [workspaceId, resetToken, attachPage, detachAll]);
+  }, [workspaceId, rangeKey, resetToken, attachPage, detachAll]);
 
   const gapTargets = useMemo(() => {
     const targets: GapTarget[] = [];

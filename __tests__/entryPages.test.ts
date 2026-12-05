@@ -63,6 +63,39 @@ describe('observeEntryPage', () => {
     ]);
   });
 
+  it('narrows every page to the date range, ending the last day exclusively', () => {
+    const from = new Date(2026, 9, 1);
+    const to = new Date(2026, 9, 31);
+    observeEntryPage('ws-1', 0, null, jest.fn(), undefined, { from, to });
+    observeEntryPage('ws-1', 1, item('a50', new Date(2026, 10, 2)), jest.fn(), undefined, { from, to });
+    expect((query as jest.Mock).mock.calls[0]).toEqual([
+      expect.objectContaining({ path: 'db/workspaces/ws-1/entries' }),
+      { orderBy: ['date', 'desc'] },
+      { where: ['date', '>=', from] },
+      { where: ['date', '<', new Date(2026, 10, 1)] },
+      { limit: 50 },
+    ]);
+    expect((query as jest.Mock).mock.calls[1]).toEqual([
+      expect.objectContaining({ path: 'db/workspaces/ws-1/entries' }),
+      { orderBy: ['date', 'desc'] },
+      { where: ['date', '>=', from] },
+      { where: ['date', '<', new Date(2026, 10, 1)] },
+      { startAt: [expect.anything()] },
+      { limit: 51 },
+    ]);
+  });
+
+  it('adds only the bounds a one-sided range has', () => {
+    const to = new Date(2026, 9, 31);
+    observeEntryPage('ws-1', 0, null, jest.fn(), undefined, { from: null, to });
+    expect((query as jest.Mock).mock.calls[0]).toEqual([
+      expect.objectContaining({ path: 'db/workspaces/ws-1/entries' }),
+      { orderBy: ['date', 'desc'] },
+      { where: ['date', '<', new Date(2026, 10, 1)] },
+      { limit: 50 },
+    ]);
+  });
+
   it('converts the documents into entries', () => {
     let received: EntryPageItem[] = [];
     const date = new Date(2026, 10, 2);

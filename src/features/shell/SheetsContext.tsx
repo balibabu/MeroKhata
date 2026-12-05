@@ -8,6 +8,7 @@ import {
 import { Keyboard } from 'react-native';
 import type { Entry } from '@/models/entry';
 import type { Workspace } from '@/models/workspace';
+import type { DateRange } from '@/utils/dateRange';
 import { useSheetRegistry } from '@/components/ui/SheetRegistry';
 
 export type SheetState =
@@ -22,6 +23,11 @@ export interface DatePickRequest {
   onPick: (date: Date) => void;
 }
 
+export interface DateFilterRequest {
+  range: DateRange | null;
+  onChange: (range: DateRange | null) => void;
+}
+
 export interface PinSetupRequest {
   current: Date;
   onComplete: (pin: string) => void;
@@ -31,6 +37,7 @@ export interface SheetsContextValue {
   state: SheetState;
   session: number;
   datePick: DatePickRequest | null;
+  dateFilter: DateFilterRequest | null;
   pinSetup: PinSetupRequest | null;
   openCreateEntry: () => void;
   openEditEntry: (entry: Entry) => void;
@@ -41,6 +48,7 @@ export interface SheetsContextValue {
   openEditProfile: () => void;
   openAiKey: () => void;
   pickDate: (current: Date, onPick: (date: Date) => void) => void;
+  openDateFilter: (range: DateRange | null, onChange: (range: DateRange | null) => void) => void;
   openSetPin: (onComplete: (pin: string) => void) => void;
 }
 
@@ -50,6 +58,7 @@ export const SHEET_NAMES = {
   entry: 'entry',
   actions: 'entryActions',
   date: 'datePicker',
+  dateFilter: 'dateFilter',
   createWorkspace: 'createWorkspace',
   workspaceMenu: 'workspaceMenu',
   members: 'members',
@@ -63,6 +72,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SheetState>({ kind: 'idle' });
   const [session, setSession] = useState(0);
   const [datePick, setDatePick] = useState<DatePickRequest | null>(null);
+  const [dateFilter, setDateFilter] = useState<DateFilterRequest | null>(null);
   const [pinSetup, setPinSetup] = useState<PinSetupRequest | null>(null);
   const bumpSession = useCallback(() => setSession(value => value + 1), []);
 
@@ -134,12 +144,22 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
     [presentSheet],
   );
 
+  const openDateFilter = useCallback(
+    (range: DateRange | null, onChange: (range: DateRange | null) => void) => {
+      setDateFilter({ range, onChange });
+      Keyboard.dismiss();
+      presentSheet(SHEET_NAMES.dateFilter);
+    },
+    [presentSheet],
+  );
+
   return (
     <SheetsContext.Provider
       value={{
         state,
         session,
         datePick,
+        dateFilter,
         pinSetup,
         openSetPin,
         openCreateEntry,
@@ -151,6 +171,7 @@ export function SheetsProvider({ children }: { children: ReactNode }) {
         openEditProfile,
         openAiKey,
         pickDate,
+        openDateFilter,
       }}
     >
       {children}

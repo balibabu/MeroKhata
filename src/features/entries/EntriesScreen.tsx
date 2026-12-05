@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, ScrollView, View, type ListRenderItemInfo } from 'react-native';
+import { FlatList, View, type ListRenderItemInfo } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText, Button, Chip, EmptyState, Input, Segment, Spinner, TAB_BAR_SPACE } from '@/components';
-import { categories } from '@/data/categories';
+import { AppText, Button, EmptyState, Spinner, TAB_BAR_SPACE } from '@/components';
 import { formatMoney } from '@/lib/money';
 import type { Entry } from '@/models/entry';
 import { useWorkspaces } from '@/state/WorkspacesProvider';
@@ -15,10 +14,11 @@ import {
   isFilterActive,
   sumSigned,
   type EntryFilter,
-  type TypeFilter,
 } from '@/utils/filterEntries';
 import { groupEntriesByDay } from '@/utils/groupEntries';
+import type { DateRange } from '@/utils/dateRange';
 import { EntryRow } from './EntryRow';
+import { EntriesFilters } from './EntriesFilters';
 
 type ListItem =
   | { kind: 'header'; key: string; label: string }
@@ -26,12 +26,6 @@ type ListItem =
 
 const SEARCH_MIN_RESULTS = 30;
 const LOAD_AHEAD_SCREENS = 1;
-
-const typeOptions: { value: TypeFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'income', label: 'Income' },
-  { value: 'expense', label: 'Expense' },
-];
 
 function toItems(entries: Entry[]): ListItem[] {
   const items: ListItem[] = [];
@@ -47,38 +41,23 @@ function toItems(entries: Entry[]): ListItem[] {
 export function EntriesScreen() {
   const insets = useSafeAreaInsets();
   const { active, resolving } = useWorkspaces();
-  const { openCreateEntry, openEntryActions } = useSheets();
-  const { entries, status, error, hasMore, loadingMore, loadMoreError, loadMore, retry, retryPage } =
-    useEntryPages(active?.id ?? null);
+  const { openCreateEntry, openEntryActions, openDateFilter } = useSheets();
   const [filter, setFilter] = useState<EntryFilter>(defaultEntryFilter);
+  const [range, setRange] = useState<DateRange | null>(null);
+  const { entries, status, error, hasMore, loadingMore, loadMoreError, loadMore, retry, retryPage } =
+    useEntryPages(active?.id ?? null, range);
 
   const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter]);
   const items = useMemo(() => toItems(filteredEntries), [filteredEntries]);
   const total = useMemo(() => sumSigned(filteredEntries), [filteredEntries]);
   const searching = isFilterActive(filter) && hasMore;
+  const narrowed = isFilterActive(filter) || range !== null;
 
   useEffect(() => {
     if (searching && !loadingMore && !loadMoreError && filteredEntries.length < SEARCH_MIN_RESULTS) {
       loadMore();
     }
   }, [searching, loadingMore, loadMoreError, filteredEntries.length, loadMore]);
-
-  const chipCategories =
-    filter.type === 'all'
-      ? categories
-      : categories.filter(category => category.type === filter.type);
-
-  const setType = (type: TypeFilter) => {
-    setFilter(current => {
-      if (type === 'all' || current.category === 'all') {
-        return { ...current, type };
-      }
-      const stillValid = categories.some(
-        category => category.key === current.category && category.type === type,
-      );
-      return { ...current, type, category: stillValid ? current.category : 'all' };
-    });
-  };
 
   const currency = active?.currency ?? 'NPR';
   const renderRow = useCallback(
@@ -115,7 +94,7 @@ export function EntriesScreen() {
         action={{ label: 'Try again', onPress: retry }}
       />
     );
-  } else if (entries.length === 0) {
+  } else if (entries.length === 0 && !narrowed) {
     emptyState = (
       <EmptyState
         icon="entries"
@@ -127,7 +106,13 @@ export function EntriesScreen() {
   } else if (searching) {
     emptyState = <Spinner size="small" label="Searching older entries…" />;
   } else {
-    emptyState = <EmptyState icon="search" title="No entries match" hint="Clear the search or pick another category." />;
+    emptyState = (
+      <EmptyState
+        icon="search"
+        title="No entries match"
+        hint="Clear the search, category or date filter."
+      />
+    );
   }
 
   const footer = loadMoreError ? (
@@ -168,41 +153,13 @@ export function EntriesScreen() {
         <View style={{ gap: 12 }}>
           <SyncBanner />
           <AppText variant="h2">Entries</AppText>
-          <Input
-            leftIcon="search"
-            placeholder="Search by note or category"
-            value={filter.query}
-            onChangeText={query => setFilter(current => ({ ...current, query }))}
-            autoCapitalize="none"
-            returnKeyType="search"
+          <EntriesFilters
+            filter={filter}
+            onFilterChange={setFilter}
+            range={range}
+            onClearRange={() => setRange(null)}
+            onOpenDateFilter={() => openDateFilter(range, setRange)}
           />
-          <Segment<TypeFilter> options={typeOptions} value={filter.type} onChange={setType} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
-          >
-            <Chip
-              label={filter.type === 'all' ? 'All categories' : 'All'}
-              selected={filter.category === 'all'}
-              onPress={() => setFilter(current => ({ ...current, category: 'all' }))}
-            />
-            {chipCategories.map(category => (
-              <Chip
-                key={`${category.type}:${category.key}`}
-                label={category.label}
-                emoji={category.emoji}
-                selected={filter.category === category.key}
-                onPress={() =>
-                  setFilter(current => ({
-                    ...current,
-                    category: category.key,
-                    type: current.type === 'all' ? category.type : current.type,
-                  }))
-                }
-              />
-            ))}
-          </ScrollView>
           {status === 'ready' && active ? (
             <AppText variant="label" color="muted">
               {countLabel}, total {formatMoney(total, active.currency)}

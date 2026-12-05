@@ -5,7 +5,6 @@ import {
   BottomSheetScrollView,
   BottomSheetTextInput,
   BottomSheetView,
-  useBottomSheetModal,
   type BottomSheetProps,
 } from '@gorhom/bottom-sheet';
 import { Pressable, View, type StyleProp, ViewStyle } from 'react-native';
@@ -50,8 +49,7 @@ export function Sheet({
   footer,
 }: SheetProps) {
   const ref = useRef<BottomSheetModal>(null);
-  const { dismiss } = useBottomSheetModal();
-  const { register } = useSheetRegistry();
+  const { register, dismiss, dismissed } = useSheetRegistry();
   const insets = useSafeAreaInsets();
   const bottomPadding = useSheetBottomPadding();
   const theme = useTheme();
@@ -79,7 +77,10 @@ export function Sheet({
       ref={ref}
       name={name}
       stackBehavior="push"
-      onDismiss={onDismiss}
+      onDismiss={() => {
+        dismissed(name);
+        onDismiss?.();
+      }}
       snapPoints={snapPoints}
       enableDynamicSizing={!snapPoints}
       enablePanDownToClose

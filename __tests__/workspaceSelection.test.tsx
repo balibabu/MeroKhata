@@ -60,6 +60,7 @@ function profile(lastWorkspaceId: string | null): UserProfile {
     displayName: 'Tester',
     email: 'test@gmail.com',
     theme: 'system',
+    dashboardPeriod: 'month',
     lastWorkspaceId,
     createdAt: new Date(0),
   };
